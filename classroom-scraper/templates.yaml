@@ -1,0 +1,39 @@
+- sensor:
+    - name: "Missing Assignments"
+      unique_id: ic_missing_assignments
+      state: >
+        {% set items = state_attr('sensor.infinite_campus_assignments', 'assignments') %}
+        {% if items is none %}0
+        {% else %}{{ items | selectattr('missing', 'eq', true) | list | count }}{% endif %}
+      attributes:
+        assignments: >
+          {% set items = state_attr('sensor.infinite_campus_assignments', 'assignments') %}
+          {% if items is none %}[]
+          {% else %}
+            {{ items | selectattr('missing', 'eq', true)
+               | sort(attribute='duedate', reverse=true) | list }}
+          {% endif %}
+
+    - name: "Upcoming Assignments"
+      unique_id: ic_upcoming_assignments
+      state: >
+        {% set items = state_attr('sensor.infinite_campus_assignments', 'assignments') %}
+        {% set today = now().strftime('%Y-%m-%d') %}
+        {% if items is none %}0
+        {% else %}
+          {{ items
+             | selectattr('duedate', 'ge', today)
+             | rejectattr('missing', 'eq', true)
+             | list | count }}
+        {% endif %}
+      attributes:
+        assignments: >
+          {% set items = state_attr('sensor.infinite_campus_assignments', 'assignments') %}
+          {% set today = now().strftime('%Y-%m-%d') %}
+          {% if items is none %}[]
+          {% else %}
+            {{ items
+               | selectattr('duedate', 'ge', today)
+               | rejectattr('missing', 'eq', true)
+               | sort(attribute='duedate') | list }}
+          {% endif %}

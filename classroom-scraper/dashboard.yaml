@@ -1,0 +1,78 @@
+always_update: false
+code_editor: Ace
+content: |
+  {% set missing = state_attr('sensor.missing_assignments', 'assignments') %}
+  {% set upcoming = state_attr('sensor.upcoming_assignments', 'assignments') %}
+
+  <div class="flex flex-col gap-2">
+
+    <div class="flex items-center gap-2 px-4 py-2">
+      <span class="badge badge-error badge-lg font-bold">{{ missing | count if missing else 0 }}</span>
+      <span class="text-lg font-bold text-error">Missing</span>
+    </div>
+
+    {% if not missing or missing | count == 0 %}
+      <p class="px-4 pb-2 text-sm opacity-40 italic">No missing assignments</p>
+    {% else %}
+      <div class="flex flex-col divide-y divide-base-300">
+        {% for a in missing %}
+          <div class="flex items-start gap-3 px-4 py-2 bg-error bg-opacity-5">
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-semibold">{{ a.assignmentname }}</p>
+              <p class="text-xs opacity-60">{{ a.coursename }} &middot; Due {{ a.duedate }}</p>
+            </div>
+            {% if a.scorepercentage %}
+              <span class="badge badge-sm badge-ghost shrink-0">{{ a.scorepercentage }}%</span>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="divider my-0"></div>
+
+    <div class="flex items-center gap-2 px-4 py-2">
+      <span class="badge badge-info badge-lg font-bold">{{ upcoming | count if upcoming else 0 }}</span>
+      <span class="text-lg font-bold">Upcoming</span>
+    </div>
+
+    {% if not upcoming or upcoming | count == 0 %}
+      <p class="px-4 pb-2 text-sm opacity-40 italic">All caught up</p>
+    {% else %}
+      <div class="flex flex-col divide-y divide-base-300">
+        {% for a in upcoming %}
+          {% set due = a.duedate | as_datetime %}
+          {% set days_left = (due.date() - now().date()).days %}
+          <div class="flex items-start gap-3 px-4 py-3">
+            <div class="flex flex-col items-center min-w-[44px] pt-0.5">
+              <span class="text-xs font-semibold {% if days_left <= 1 %}text-warning{% else %}opacity-50{% endif %}">
+                {% if days_left == 0 %}TODAY
+                {% elif days_left == 1 %}TMW
+                {% else %}{{ due.strftime('%a').upper() }}{% endif %}
+              </span>
+              <span class="text-[10px] opacity-40">{{ due.strftime('%b %-d') }}</span>
+            </div>
+            <div class="flex-1 min-w-0 py-0.5">
+              <p class="text-sm">{{ a.assignmentname }}</p>
+              <p class="text-xs opacity-50">{{ a.coursename }}</p>
+            </div>
+            {% if a.turnedin %}
+              <span class="badge badge-sm badge-success shrink-0">Turned In</span>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+  </div>
+debounceChangePeriod: 100
+entity: sensor.missing_assignments
+ignore_line_breaks: true
+parse_jinja: true
+plugins:
+  daisyui:
+    enabled: true
+    overrideCardBackground: false
+    theme: dark - dark
+    url: https://cdn.jsdelivr.net/npm/daisyui@latest/dist/full.css
+type: custom:tailwindcss-template-card
