@@ -16,7 +16,11 @@ for x in $files; do
   ha "$(jq -nc --arg f "$(remote "$x")" --arg c "$(base64 < "$x")" '{type:"call_service",domain:"shell_command",service:"file_write",service_data:{filename:$f,directory:"/config/www",content:$c},return_response:true}')" >/dev/null
 done
 # Point only the target view at the page (keeping its title/visibility); create it first if missing. Other views are kept.
-cur=$(ha "$(jq -nc --arg d "$dash" '{type:"lovelace/config",url_path:$d}')" 2>/dev/null) || cur='{}'
+# Only a dashboard with no saved config may start from empty; any other read failure would save away every other view.
+cur=$(ha "$(jq -nc --arg d "$dash" '{type:"lovelace/config",url_path:$d}')" 2>&1) || case $cur in
+  *config_not_found*) cur='{}' ;;
+  *) echo "can't read $dash config, not saving: $cur" >&2; exit 1 ;;
+esac
 ha "$(printf "%s" "$cur" | jq -c --arg u "/local/$f?v=$v" --arg d "$dash" --arg t "$title" --arg p "$view" '
   {type:"panel",cards:[{type:"iframe",url:$u,aspect_ratio:"177.78%"}]} as $panel
   | (.views // []) as $vs
