@@ -1,0 +1,18 @@
+# Playwright MCP test artifacts (screenshots, preview copies, console logs, HA snapshots)
+.playwright-mcp/
+
+# Secrets / local env (HA_URL, HA_TOKEN live in ../.env)
+.env
+.env.*
+
+# HA Lovelace export: embeds a signed camera URL with a security token, HA user IDs and media IDs.
+# Not used by any page or script. Scrub before un-ignoring.
+cozyla.json
+
+# OS / editor junk
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
+node_modules/

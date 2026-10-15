@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozyla Calendar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+  /* canopy.html's look, minus the 3D scene: same tokens, same nav */
+  :root { --ink: #f3f1ea; --muted: rgba(243,241,234,.66); --faint: rgba(243,241,234,.42); --accent: #f0cd98; --line: rgba(255,255,255,.1); }
+  html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+    background: radial-gradient(ellipse 1400px 900px at 70% -10%, #1d3a5c 0%, #10213a 45%, #0c1825 100%) #0c1825;
+    font-family: 'Instrument Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 40px 40px 0; }
+  button { font-family: inherit; color: inherit; background: none; border: 0; }
+
+  header { display: flex; align-items: center; gap: 12px; padding: 0 0 28px; }
+  #month { flex: 1; min-width: 0; margin: 0; font-size: 50px; font-weight: 400; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #month span { color: var(--faint); }
+  .seg { display: flex; padding: 4px; margin-right: 8px; border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+  .seg button { height: 50px; padding: 0 20px; border-radius: 999px; font-size: 18px; font-weight: 500; color: var(--muted); }
+  .seg button[aria-pressed=true] { background: rgba(240,205,152,.16); color: var(--accent); }
+  .ctl { height: 60px; min-width: 60px; padding: 0 20px; border-radius: 999px; display: grid; place-items: center;
+    font-size: 19px; font-weight: 500; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+  .ctl.add { background: var(--accent); color: #1a1408; border-color: transparent; margin-left: 8px; }
+  .ctl svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .dow, #grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .dow span { padding: 0 10px 12px; font-size: 14px; letter-spacing: .2em; text-transform: uppercase; color: var(--faint); }
+  #grid { grid-auto-rows: 1fr; flex: 1; min-height: 0; margin-bottom: 24px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .d { min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 5px; padding: 10px 8px; text-align: left;
+    border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .d.out { opacity: .35; }
+  .d.sel { background: rgba(240,205,152,.09); box-shadow: inset 0 0 0 2px rgba(240,205,152,.5); }
+  .d .n { align-self: flex-start; min-width: 36px; height: 36px; margin-bottom: 2px; display: grid; place-items: center; border-radius: 999px; font-size: 19px; font-weight: 500; }
+  .d.today .n { background: var(--accent); color: #1a1408; font-weight: 600; }
+  .chip { font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 7px; border-radius: 7px; background: rgba(255,255,255,.07); }
+  .chip.all { background: rgba(240,205,152,.16); color: #f7e2c0; }
+  .chip.past { opacity: .5; }
+  .d .more { font-size: 13px; color: var(--faint); padding-left: 7px; }
+  /* 2 weeks: tall cells, so chips get two lines and room for more of them */
+  #grid.wk .chip { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px;
+    padding: 0 8px; border-block: 5px solid transparent; } /* overflow clips at the padding edge, so vertical padding would show a sliver of line 3 */
+
+  /* selected day (today by default), on top; fixed height so the grid doesn't jump between days */
+  #day { flex: 0 0 340px; overflow-y: auto; margin-bottom: 26px; }
+  #day h2 { margin: 0 0 20px; font-size: 26px; font-weight: 600; } #day h2 span { color: var(--faint); font-weight: 400; font-size: 20px; margin-left: 10px; }
+  .ev { display: grid; grid-template-columns: 170px 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .ev .t { font-size: 17px; color: var(--faint); padding-top: 2px; } .ev .s { font-size: 22px; line-height: 1.3; }
+  .ev .loc { font-size: 15px; color: var(--faint); margin-top: 4px; }
+  .ev.past { opacity: .45; }
+  .empty { font-size: 18px; color: var(--faint); }
+
+  /* new-event dialog, same look as canopy's meal editor */
+  #evDialog { width: 640px; margin: 130px auto auto; padding: 0; /* near the top: the on-screen keyboard takes the bottom half */ border: 1px solid rgba(255,255,255,.14); border-radius: 28px; background: rgba(8,15,24,.97); color: var(--ink); color-scheme: dark; }
+  #evDialog::backdrop { background: rgba(6,12,20,.6); }
+  #evDialog form { display: flex; flex-direction: column; gap: 18px; padding: 30px; }
+  #evDialog h2 { margin: 0; font-size: 26px; font-weight: 600; }
+  #evDialog label { display: block; font-size: 14px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+  #evDialog input:not([type=checkbox]), #evDialog select { display: block; box-sizing: border-box; width: 100%; height: 60px; margin-top: 8px; padding: 0 14px;
+    border: 1px solid rgba(255,255,255,.14); border-radius: 14px; background: rgba(255,255,255,.05); color: var(--ink); font-family: inherit; font-size: 20px; }
+  #evDialog .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  #evDialog .allday { display: flex; align-items: center; gap: 12px; font-size: 19px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+  #evDialog .allday input { width: 26px; height: 26px; accent-color: var(--accent); }
+  #evDialog.allday-on .time { visibility: hidden; }
+  #evErr { margin: 0; min-height: 22px; font-size: 17px; color: #ffc4c4; }
+  #evDialog .btns { display: flex; gap: 12px; }
+  #evDialog button { flex: 1; height: 58px; border-radius: 14px; font-size: 18px; font-weight: 600; background: rgba(255,255,255,.08); }
+  #evDialog button[value=save] { background: var(--accent); color: #1a1408; }
+  #evDialog button:disabled { opacity: .5; }
+
+  #nav { display: grid; grid-template-columns: repeat(8, 1fr); margin: 0 -40px; padding: 18px 40px 30px;
+    background: rgba(6,12,20,.82); border-top: 1px solid rgba(255,255,255,.08); }
+  #nav a { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; color: var(--faint); text-decoration: none; }
+  #nav a[aria-current] { color: var(--accent); }
+  #nav svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<main class="ui" id="ui">
+  <header>
+    <h1 id="month"></h1>
+    <div class="seg" id="modes" role="group" aria-label="Calendar view"><button data-mode="2w">2 weeks</button><button data-mode="month">Month</button></div>
+    <button class="ctl" id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+    <button class="ctl" id="today">Today</button>
+    <button class="ctl" id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+    <button class="ctl add" id="add" aria-label="Add event"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </header>
+  <section id="day" aria-live="polite"></section>
+  <div class="dow"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+  <section id="grid" aria-label="Calendar"></section>
+  <dialog id="evDialog">
+    <form method="dialog">
+      <h2>New event</h2>
+      <label>What<input name="summary" required autocomplete="off"></label>
+      <label class="allday"><input type="checkbox" name="allDay">All day</label>
+      <div class="row">
+        <label>Date<input type="date" name="date" required></label>
+        <label class="time">Starts<input type="time" name="start"></label>
+        <label class="time">Ends<input type="time" name="end"></label>
+      </div>
+      <label>Calendar<select name="cal"></select></label>
+      <label>Where<input name="location" autocomplete="off" placeholder="Optional"></label>
+      <p id="evErr" role="alert"></p>
+      <div class="btns"><button value="cancel" formnovalidate>Cancel</button><button value="save">Add</button></div>
+    </form>
+  </dialog>
+  <nav id="nav" aria-label="Sections">
+    <a href="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>Home</a>
+    <a href="full-calendar" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</a>
+    <a href="house"><svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>House</a>
+    <a href="kids"><svg viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>Lunch</a>
+    <a href="school"><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
+    <a href="people"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>People</a>
+    <a href="media"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</a>
+    <a href="log-view"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>Systems</a>
+  </nav>
+</main>
+<script>
+  // same view switching as canopy.html: push the HA parent's history instead of reloading
+  window.goView = (path) => {
+    try {
+      if (parent === window) throw 0;
+      const dash = parent.location.pathname.split('/')[1], url = `/${dash}/${path}`;
+      parent.history.pushState(null, '', url); parent.dispatchEvent(new CustomEvent('location-changed'));
+    } catch { location.href = `/dashboard-cozyla-canopy/${path}`; } // standalone (not in HA's iframe)
+  };
+  document.getElementById('nav').addEventListener('click', (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    if (!a.hasAttribute('aria-current')) goView(a.getAttribute('href'));
+  });
+  const fit = () => { document.getElementById('ui').style.zoom = innerWidth / 1080; };
+  fit();
+  addEventListener('resize', fit);
+</script>
+<script type="module">
+import { getAuth, createConnection, createLongLivedTokenAuth, ERR_HASS_HOST_REQUIRED } from 'https://cdn.jsdelivr.net/npm/home-assistant-js-websocket@9.4.0/+esm';
+
+const CALENDARS = ['calendar.maxpalmer_gmail_com', 'calendar.lauren_palmer10_gmail_com', 'calendar.maxmotion',
+  'calendar.middlebrook_father_s_club', 'calendar.birthdays', 'calendar.holidays_in_united_states'];
+// household names for the picker (HA's friendly names are the Google account emails)
+const CAL_NAMES = { 'calendar.maxpalmer_gmail_com': 'Max', 'calendar.lauren_palmer10_gmail_com': 'Lauren' };
+const CHIPS = { month: 5, '2w': 10 }; // per cell; the selected-day list shows everything
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const parseDate = (s) => (s.length === 10 ? new Date(`${s}T00:00`) : new Date(s));
+const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+// ---------- auth + connection (same as canopy.html) ----------
+const devToken = localStorage.getItem('devToken');
+let auth, parentConn = null;
+try { parentConn = window.parent !== window && window.parent.hassConnection; } catch (e) { /* cross-origin parent */ }
+if (parentConn) {
+  ({ auth } = await parentConn);
+} else if (devToken) {
+  auth = createLongLivedTokenAuth(localStorage.getItem('devUrl'), devToken);
+} else {
+  try {
+    auth = await getAuth({
+      hassUrl: location.origin,
+      loadTokens: async () => JSON.parse(localStorage.getItem('hassTokens') || 'null'),
+      saveTokens: (t) => localStorage.setItem('hassTokens', JSON.stringify(t)),
+    });
+  } catch (e) { if (e !== ERR_HASS_HOST_REQUIRED) throw e; }
+  if (location.search.includes('auth_callback')) history.replaceState(null, '', location.pathname);
+}
+const conn = await createConnection({ auth });
+// calendars HA can add events to (supported_features bit 1 = CREATE_EVENT), for the + dialog
+conn.subscribeMessage((m) => {
+  const opts = Object.entries(m.a || {}).filter(([, e]) => e.a.supported_features & 1)
+    .map(([id, e]) => [id, CAL_NAMES[id] || e.a.friendly_name])
+    .sort((a, b) => CALENDARS.indexOf(a[0]) - CALENDARS.indexOf(b[0]));
+  if (opts.length) $('evDialog').querySelector('select').innerHTML = opts.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
+}, { type: 'subscribe_entities', entity_ids: CALENDARS });
+conn.addEventListener('ready', load);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  Promise.race([conn.ping(), new Promise((_, rej) => setTimeout(rej, 5000))]).catch(() => conn.reconnect(true));
+});
+
+// ---------- state ----------
+// view = first of the month (month mode) or the first Sunday shown (2-week mode)
+const sunday = (d) => addDays(dayStart(d), -d.getDay());
+let mode = 'month';
+try { mode = localStorage.getItem('calView') === '2w' ? '2w' : 'month'; } catch {}
+const rangeFor = (d) => (mode === 'month' ? new Date(d.getFullYear(), d.getMonth(), 1) : sunday(d));
+let selected = dayStart(new Date()), view = rangeFor(selected), events = [];
+const gridStart = () => (mode === 'month' ? sunday(view) : view);
+// month: 5 rows unless the month spills into a 6th
+const cells = () => (mode === '2w' ? 14 : addDays(sunday(view), 35) <= new Date(view.getFullYear(), view.getMonth() + 1, 0) ? 42 : 35);
+
+async function load() {
+  const start = gridStart(), end = addDays(start, cells()), shown = `${mode}${+view}`;
+  const r = await conn.sendMessagePromise({
+    type: 'call_service', domain: 'calendar', service: 'get_events', return_response: true,
+    target: { entity_id: CALENDARS },
+    service_data: { start_date_time: start.toISOString(), end_date_time: end.toISOString() },
+  });
+  if (`${mode}${+view}` !== shown) return; // user paged on while this was in flight
+  // the same event often sits on several family calendars; show it once
+  const seen = new Set();
+  events = CALENDARS.flatMap((id) => r.response[id]?.events || [])
+    .filter((e) => { const k = `${e.start}|${e.summary.trim().toLowerCase()}`; return !seen.has(k) && seen.add(k); })
+    .map((e) => ({ ...e, s: parseDate(e.start), e: parseDate(e.end), allDay: e.start.length === 10 }))
+    .sort((a, b) => b.allDay - a.allDay || a.s - b.s);
+  render();
+}
+const on = (day) => { const next = addDays(day, 1); return events.filter((e) => e.s < next && e.e > day); };
+
+// ---------- rendering ----------
+function render() {
+  const now = new Date(), today = dayStart(now), start = gridStart(), n = cells(), max = CHIPS[mode];
+  const md = (d) => d.toLocaleDateString([], { month: 'short', day: 'numeric' }), last = addDays(start, n - 1);
+  $('month').innerHTML = mode === 'month'
+    ? `${view.toLocaleDateString([], { month: 'long' })} <span>${view.getFullYear()}</span>`
+    : `${md(start)} – ${last.getMonth() === start.getMonth() ? last.getDate() : md(last)}${last.getFullYear() !== start.getFullYear() ? ` <span>${last.getFullYear()}</span>` : ''}`;
+  for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === mode);
+  $('grid').classList.toggle('wk', mode === '2w');
+  $('grid').style.gridTemplateRows = `repeat(${n / 7}, 1fr)`;
+  $('grid').innerHTML = Array.from({ length: n }, (_, i) => {
+    const day = addDays(start, i), list = on(day);
+    const cls = [mode === 'month' && day.getMonth() !== view.getMonth() && 'out', +day === +today && 'today', +day === +selected && 'sel'].filter(Boolean).join(' ');
+    const chips = list.slice(0, max).map((e) =>
+      `<span class="chip ${e.allDay ? 'all' : ''} ${e.e < now ? 'past' : ''}">${e.allDay ? '' : `${fmtTime(e.s).replace(':00', '').replace(' ', '').toLowerCase()} `}${esc(e.summary)}</span>`).join('');
+    const more = list.length > max ? `<span class="more">+${list.length - max} more</span>` : '';
+    return `<button class="d ${cls}" data-i="${i}" aria-label="${day.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, ${list.length} events">
+      <span class="n">${day.getDate()}</span>${chips}${more}</button>`;
+  }).join('');
+
+  const list = on(selected);
+  $('day').innerHTML = `<h2>${+selected === +today ? 'Today' : selected.toLocaleDateString([], { weekday: 'long' })}<span>${selected.toLocaleDateString([], { month: 'long', day: 'numeric' })}</span></h2>
+    ${list.map((e) => `<div class="ev ${e.e < now ? 'past' : ''}">
+      <div class="t">${e.allDay ? 'All day' : `${fmtTime(e.s)} – ${fmtTime(e.e)}`}</div>
+      <div><div class="s">${esc(e.summary)}</div>${e.location ? `<div class="loc">${esc(e.location)}</div>` : ''}</div>
+    </div>`).join('') || '<div class="empty">Nothing scheduled</div>'}`;
+}
+
+const show = (v, sel) => { view = v; selected = sel; events = []; render(); load(); };
+$('grid').addEventListener('click', (e) => {
+  const b = e.target.closest('.d');
+  if (!b) return;
+  const day = addDays(gridStart(), +b.dataset.i);
+  if (mode === 'month' && day.getMonth() !== view.getMonth()) show(rangeFor(day), day);
+  else { selected = day; render(); }
+});
+const step = (dir) => { const v = mode === 'month' ? new Date(view.getFullYear(), view.getMonth() + dir, 1) : addDays(view, 14 * dir); show(v, v); };
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
+$('today').addEventListener('click', () => { const t = dayStart(new Date()); show(rangeFor(t), t); });
+$('modes').addEventListener('click', (e) => {
+  const m = e.target.closest('button')?.dataset.mode;
+  if (!m || m === mode) return;
+  mode = m;
+  try { localStorage.setItem('calView', m); } catch {}
+  show(rangeFor(selected), selected);
+});
+
+// ---------- + new event → calendar.create_event ----------
+const evForm = $('evDialog').querySelector('form'), F = evForm.elements;
+const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+$('add').addEventListener('click', () => {
+  const next = new Date(); next.setMinutes(0, 0, 0); next.setHours(next.getHours() + 1);
+  evForm.reset();
+  F.date.value = isoDay(selected);
+  F.start.value = F.start.dataset.prev = hm(next);
+  F.end.value = next.getHours() === 23 ? '23:59' : hm(new Date(+next + 3600e3));
+  try { const c = localStorage.getItem('calAddTo'); if ([...F.cal.options].some((o) => o.value === c)) F.cal.value = c; } catch {}
+  $('evErr').textContent = '';
+  $('evDialog').classList.remove('allday-on');
+  $('evDialog').showModal();
+  F.summary.focus();
+});
+F.allDay.addEventListener('change', () => $('evDialog').classList.toggle('allday-on', F.allDay.checked));
+// keep the length when the start moves, like Google Calendar
+F.start.addEventListener('change', (e) => {
+  const prev = e.target.dataset.prev;
+  e.target.dataset.prev = F.start.value;
+  if (!prev || !F.end.value) return;
+  const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+  const end = Math.min(mins(F.start.value) + mins(F.end.value) - mins(prev), 23 * 60 + 59);
+  F.end.value = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+});
+evForm.addEventListener('submit', async (e) => {
+  if (e.submitter?.value !== 'save') return; // Cancel closes normally
+  e.preventDefault();
+  const summary = F.summary.value.trim(), date = F.date.value;
+  if (!summary || !date) return;
+  if (!F.allDay.checked && !(F.start.value && F.end.value && F.end.value > F.start.value)) { $('evErr').textContent = 'End time needs to be after the start.'; return; }
+  const data = { summary, ...(F.location.value.trim() && { location: F.location.value.trim() }) };
+  if (F.allDay.checked) Object.assign(data, { start_date: date, end_date: isoDay(addDays(parseDate(date), 1)) }); // end date is exclusive
+  else Object.assign(data, { start_date_time: `${date} ${F.start.value}:00`, end_date_time: `${date} ${F.end.value}:00` }); // HA's time zone
+  e.submitter.disabled = true;
+  try {
+    await conn.sendMessagePromise({ type: 'call_service', domain: 'calendar', service: 'create_event', target: { entity_id: F.cal.value }, service_data: data });
+    try { localStorage.setItem('calAddTo', F.cal.value); } catch {}
+    $('evDialog').close();
+    const d = parseDate(date);
+    show(rangeFor(d), d); // jump to the new event's day; reloads events
+  } catch (err) {
+    $('evErr').textContent = `Couldn't add it: ${err.message || err.code || err}`;
+  } finally { e.submitter.disabled = false; }
+});
+
+render();
+load();
+setInterval(load, 10 * 60e3);
+
+// wall tablet: drift back to today (keeping the chosen view) after 2 idle minutes, and keep "today" right across midnight
+let idle;
+addEventListener('pointerdown', () => { clearTimeout(idle); idle = setTimeout(() => $('today').click(), 120e3); });
+let lastDay = new Date().getDate();
+setInterval(() => { if (new Date().getDate() !== lastDay) { lastDay = new Date().getDate(); $('today').click(); } }, 60e3);
+</script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+{
+  "alias": "Cozyla greeting (Gemini)",
+  "description": "Writes a short daily status message for the Cozyla dashboard into input_text.greeting",
+  "mode": "single",
+  "triggers": [
+    {
+      "trigger": "time",
+      "at": [
+        "05:30:00",
+        "11:00:00",
+        "15:00:00",
+        "18:00:00"
+      ]
+    },
+    {
+      "trigger": "homeassistant",
+      "event": "start"
+    }
+  ],
+  "actions": [
+    {
+      "action": "weather.get_forecasts",
+      "target": {
+        "entity_id": "weather.forecast_home"
+      },
+      "data": {
+        "type": "daily"
+      },
+      "response_variable": "fc"
+    },
+    {
+      "action": "calendar.get_events",
+      "target": {
+        "entity_id": [
+          "calendar.maxpalmer_gmail_com",
+          "calendar.lauren_palmer10_gmail_com",
+          "calendar.maxmotion",
+          "calendar.middlebrook_father_s_club",
+          "calendar.birthdays",
+          "calendar.holidays_in_united_states"
+        ]
+      },
+      "data": {
+        "start_date_time": "{{ now() }}",
+        "end_date_time": "{{ (today_at() + timedelta(days=2)).isoformat() }}"
+      },
+      "response_variable": "cal"
+    },
+    {
+      "action": "ai_task.generate_data",
+      "data": {
+        "entity_id": "ai_task.google_ai_task",
+        "task_name": "Cozyla greeting",
+        "instructions": "You write the status line on the Palmer family's kitchen wall display. Write 1-2 short, warm, plain sentences, under 200 characters total. No salutation (the display already says hello), no emoji, no markdown. Prioritize: the next upcoming event(s) today, tonight's dinner, and any notable weather in the next 3 days (rain, snow, storms, big temperature swings). If nothing is notable, say something light about the day. Use 12-hour times like 5:30. Use event names exactly as written; never guess what an event is. Only describe weather the forecast actually shows.\n\nNow: {{ now().strftime('%A %-I:%M %p') }}\n\nUpcoming events (today and tomorrow):\n{% set ns = namespace(rows=[]) %}{% for c in cal.values() %}{% for e in c.events %}{% set ns.rows = ns.rows + [e.start ~ ' ' ~ e.summary] %}{% endfor %}{% endfor %}{% for r in ns.rows | unique | sort %}- {{ r }}\n{% else %}- none\n{% endfor %}\nMeals for TODAY ({{ now().strftime('%A') }}) — these are today, never tomorrow:\n{% for m in state_attr('sensor.meal_plan', 'mealplan_array') or [] if m.date == now().date() | string and m.title %}- {{ m.entry_type }}: {{ m.title }}\n{% else %}- none planned\n{% endfor %}\nForecast:\n{% for f in fc['weather.forecast_home'].forecast[:3] %}- {{ as_timestamp(f.datetime) | timestamp_custom('%A') }}: {{ f.condition }}, high {{ f.temperature | round }}, low {{ f.templow | round }}, precipitation {{ f.precipitation }} in\n{% endfor %}"
+      },
+      "response_variable": "result"
+    },
+    {
+      "action": "input_text.set_value",
+      "target": {
+        "entity_id": "input_text.greeting"
+      },
+      "data": {
+        "value": "{{ result.data | trim | truncate(255, true, '') }}"
+      }
+    }
+  ]
+}

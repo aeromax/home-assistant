@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozyla Canopy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+  :root { --ink: #f3f1ea; --muted: rgba(243,241,234,.66); --faint: rgba(243,241,234,.42); --accent: #f0cd98; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1825; color: var(--ink);
+    font-family: 'Instrument Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #scene, #fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* lightning: a CSS flash over the scene, so a strike costs no WebGL redraw */
+  #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen;
+    background: linear-gradient(180deg, rgba(214,226,255,.85), rgba(214,226,255,.25) 60%, rgba(214,226,255,.1)); }
+  #flash.strike { animation: strike .7s ease-out; }
+  @keyframes strike { 0% { opacity: 0 } 4% { opacity: 1 } 12% { opacity: .15 } 18% { opacity: .8 } 100% { opacity: 0 } }
+  .scrim { position: fixed; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(6,12,20,.5) 0%, rgba(6,12,20,0) 30%, rgba(6,12,20,0) 55%, rgba(6,12,20,.72) 76%, rgba(6,12,20,.88) 100%); }
+  /* UI is laid out at 1080px wide and zoomed to the viewport; the canvas renders at native size */
+  .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 28px 80px 0; text-shadow: 0 2px 18px rgba(0,0,0,.35); }
+  .top { display: flex; align-items: center; justify-content: space-between; min-height: 46px; }
+  #badges { display: flex; gap: 12px; }
+  /* no backdrop-filter: it would re-blur the WebGL canvas every frame */
+  .pill { display: flex; align-items: center; gap: 9px; padding: 9px 18px; border-radius: 999px; font-family: inherit; font-size: 18px; font-weight: 500; line-height: 1; color: var(--ink);
+    background: rgba(8,15,24,.55); border: 1px solid rgba(255,255,255,.14); text-shadow: none; }
+  .pill.warn { color: #ffd6b5; } .pill.good { color: #c3f0d2; } .pill.bad { color: #ffc4c4; border-color: rgba(255,150,150,.45); }
+  /* secret preview panel: long-press the clock */
+  #lab { position: absolute; left: 80px; right: 80px; top: 420px; padding: 28px 32px; border-radius: 28px; background: rgba(8,15,24,.96);
+    border: 1px solid rgba(255,255,255,.14); text-shadow: none; display: flex; flex-direction: column; gap: 18px; }
+  #lab[hidden] { display: none; }
+  #lab .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #lab .row span { font-size: 15px; color: var(--faint); width: 90px; }
+  #lab button { font-family: inherit; font-size: 19px; font-weight: 500; color: var(--ink); background: rgba(255,255,255,.07); border: 1px solid transparent; border-radius: 999px; padding: 10px 20px; }
+  #lab button.on { border-color: var(--accent); color: var(--accent); background: rgba(240,205,152,.12); }
+  #lab .foot { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: var(--faint); }
+  .clock { display: flex; align-items: baseline; gap: 14px; margin-top: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #time { font-size: 180px; font-weight: 400; letter-spacing: -.045em; line-height: .85; }
+  #ampm { font-size: 36px; color: var(--muted); }
+  .meta { display: flex; align-items: center; gap: 16px; margin-top: 30px; font-size: 31px; color: var(--muted); }
+  .meta .sep { width: 1px; height: 28px; background: rgba(255,255,255,.28); }
+  #nowIcon { display: flex; } #temp { color: var(--ink); }
+  #greeting { margin: 44px 0 0; max-width: 760px; font-size: 26px; line-height: 1.5; color: rgba(243,241,234,.86); }
+  .spacer { flex: 1; }
+  /* one column per day, weather over events; bleeds off the right edge so the next day peeks in */
+  #week { display: flex; gap: 40px; margin-right: -80px; padding-right: 80px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  #week::-webkit-scrollbar { display: none; }
+  .cal { flex: 0 0 260px; scroll-snap-align: start; display: flex; flex-direction: column; }
+  .cal .evs { flex: 1; cursor: pointer; } /* tap → Calendar view */
+  .cal .wx { display: flex; align-items: center; gap: 12px; }
+  .cal .hi { font-size: 28px; } .cal .lo { color: var(--faint); font-size: 20px; }
+  .cal .rain { margin-left: auto; font-size: 14px; color: #a6d4ff; }
+  .cal .line { height: 1px; background: rgba(255,255,255,.12); margin: 24px 0; }
+  .cal .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 22px; }
+  .cal .head b { font-size: 20px; font-weight: 600; } .cal.today .head b { color: var(--accent); }
+  .cal .head span { font-size: 15px; color: var(--faint); }
+  .ev { margin-bottom: 18px; } .ev.past { opacity: .4; }
+  .ev .t { font-size: 15px; color: var(--faint); } .ev .s { font-size: 20px; line-height: 1.3; margin-top: 3px; }
+  .empty, .more { font-size: 16px; color: var(--faint); }
+  /* meals sit at the bottom of every column so they line up across days */
+  .meals { position: relative; display: flex; flex-direction: column; gap: 10px; padding-right: 48px; }
+  .meals .m span { display: block; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+  /* two lines reserved per meal so a long name doesn't knock this column's meals out of line with its neighbours */
+  .meals .m b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 2.6em; font-size: 19px; font-weight: 500; line-height: 1.3; margin-top: 2px; white-space: pre-line; }
+  .meals .m b.none { color: var(--faint); font-weight: 400; }
+  .meals .edit { position: absolute; top: -10px; right: -6px; width: 48px; height: 48px; display: grid; place-items: center;
+    border: 0; border-radius: 14px; background: none; color: var(--muted); }
+  .meals .edit svg { width: 22px; height: 22px; }
+  #mealDialog { width: 520px; padding: 0; border: 1px solid rgba(255,255,255,.14); border-radius: 28px; background: rgba(8,15,24,.97); color: var(--ink); text-shadow: none; }
+  #mealDialog::backdrop { background: rgba(6,12,20,.6); }
+  #mealDialog form { display: flex; flex-direction: column; gap: 18px; padding: 30px; }
+  #mdTitle { margin: 0; font-size: 24px; font-weight: 600; }
+  #mealDialog label { font-size: 14px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+  #mealDialog textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 8px; padding: 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 14px;
+    background: rgba(255,255,255,.05); color: var(--ink); font-family: inherit; font-size: 20px; line-height: 1.35; resize: none; }
+  #mealDialog .btns { display: flex; gap: 12px; margin-top: 6px; }
+  #mealDialog button { flex: 1; height: 58px; border: 0; border-radius: 14px; font-family: inherit; font-size: 18px; font-weight: 600; color: var(--ink); background: rgba(255,255,255,.08); }
+  #mealDialog button[value=save] { background: var(--accent); color: #1a1408; }
+  /* Bottom nav: the original Cozyla dashboard's sections (views copied into this dashboard) */
+  #nav { display: grid; grid-template-columns: repeat(8, 1fr); margin: 36px -80px 0; padding: 18px 40px 30px;
+    background: rgba(6,12,20,.82); border-top: 1px solid rgba(255,255,255,.08); text-shadow: none; }
+  #nav a { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; color: var(--faint); text-decoration: none; }
+  #nav a[aria-current] { color: var(--accent); }
+  #nav svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="flash" aria-hidden="true"></div>
+<div class="scrim"></div>
+<main class="ui" id="ui">
+  <header class="top">
+    <div id="badges"></div>
+  </header>
+  <section>
+    <div class="clock"><span id="time"></span><span id="ampm"></span></div>
+    <div class="meta"><span id="date"></span><span class="sep"></span><span id="nowIcon"></span><span id="temp"></span></div>
+    <p id="greeting"></p>
+  </section>
+  <div class="spacer"></div>
+  <section id="week" aria-label="This week"></section>
+  <div id="lab" hidden>
+    <div class="row" data-key="season"><button>spring</button><button>summer</button><button>autumn</button><button>winter</button></div>
+    <div class="row" data-key="phase"><button>dawn</button><button>day</button><button>dusk</button><button>evening</button><button>night</button></div>
+    <div class="row" data-key="weather"><button>clear</button><button>cloudy</button><button>rain</button><button>storm</button><button>snow</button><button>fog</button></div>
+    <div class="row" data-key="windMph"><span>wind mph</span><button>0</button><button>8</button><button>18</button><button>30</button></div>
+    <div class="row" data-key="cloud"><span>cover</span><button>0</button><button>0.3</button><button>0.6</button><button>1</button></div>
+    <div class="row" data-key="clouds"><span>clouds</span><button>cumulus</button><button>altocumulus</button><button>cirrus</button><button>stratus</button><button>nimbostratus</button><button>cumulonimbus</button></div>
+    <div class="row" data-key="haze"><span>haze</span><button>0</button><button>0.4</button><button>0.8</button></div>
+    <div class="foot"><span>Returns to live after 5 minutes · <b id="fps"></b></span><button data-live>Back to live</button></div>
+  </div>
+  <dialog id="mealDialog">
+    <form method="dialog">
+      <p id="mdTitle"></p>
+      <label>Lunch<textarea name="lunch" rows="2"></textarea></label>
+      <label>Dinner<textarea name="dinner" rows="2"></textarea></label>
+      <div class="btns"><button value="cancel">Cancel</button><button value="save">Save</button></div>
+    </form>
+  </dialog>
+  <nav id="nav" aria-label="Sections">
+    <a href="home" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>Home</a>
+    <a href="full-calendar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</a>
+    <a href="house"><svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>House</a>
+    <a href="kids"><svg viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>Lunch</a>
+    <a href="school"><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
+    <a href="people"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>People</a>
+    <a href="media"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</a>
+    <a href="log-view"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>Systems</a>
+  </nav>
+</main>
+<script>
+  // Nav links are view paths of this dashboard; switch the HA parent's view in place (no reload).
+  window.goView = (path) => {
+    try {
+      if (parent === window) throw 0;
+      const dash = parent.location.pathname.split('/')[1], url = `/${dash}/${path}`;
+      parent.history.pushState(null, '', url); parent.dispatchEvent(new CustomEvent('location-changed'));
+    } catch { location.href = `/dashboard-cozyla-canopy/${path}`; } // standalone (not in HA's iframe)
+  };
+  document.getElementById('nav').addEventListener('click', (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    if (!a.hasAttribute('aria-current')) goView(a.getAttribute('href'));
+  });
+  const fit = () => { document.getElementById('ui').style.zoom = innerWidth / 1080; };
+  fit();
+  addEventListener('resize', fit);
+</script>
+
+<!-- ================= 3D scene (from living-canopy proof of concept) ================= -->
+<script type="module">
+// The 3D scene is its own file because HA's file_write takes the page as one argument (128KB cap). file_write only stores
+// .html raw and /local is served nosniff, so on HA it's canopy-scene.html run from a Blob; locally it's canopy-scene.js.
+fetch(`./canopy-scene.html${location.search}`).then((r) => (r.ok ? r.text() : Promise.reject()))
+  .then((src) => import(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))), () => import('./canopy-scene.js'));
+</script>
+
+<!-- ================= Home Assistant data ================= -->
+<script type="module">
+import { getAuth, createConnection, createLongLivedTokenAuth, ERR_HASS_HOST_REQUIRED } from 'https://cdn.jsdelivr.net/npm/home-assistant-js-websocket@9.4.0/+esm';
+
+const CALENDARS = ['calendar.maxpalmer_gmail_com', 'calendar.lauren_palmer10_gmail_com', 'calendar.maxmotion',
+  'calendar.middlebrook_father_s_club', 'calendar.birthdays', 'calendar.holidays_in_united_states'];
+const WEATHER = 'weather.forecast_home';
+const WATCH = ['sun.sun', 'zone.home', WEATHER, 'input_text.greeting', 'sensor.sidebar',
+  'input_boolean.hot_water_temp_low', 'sensor.hot_water_tank_temperature', 'input_boolean.recycling_week', 'sensor.meal_plan',
+  'cover.garage_door_cover', 'binary_sensor.basement_entrance', 'input_boolean.system_log_error'];
+const EVENTS_PER_DAY = 3;
+const DAYS = 7; // ~3⅓ columns fit on screen; swipe for the rest
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const S = {};
+let forecast = [], events = [], conn, hassUrl;
+const st = (id) => S[id]?.state;
+const attr = (id, a) => S[id]?.attributes?.[a];
+
+// ---------- icons (lucide-style strokes) ----------
+const svg = (size, stroke, paths) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const RAIN_CLOUD = '<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>';
+function icon(cond, size) {
+  const sunC = '#ffd98a', cloudC = '#eef1f6', rainC = '#a9cdf5', moonC = '#e9eefc';
+  switch (cond) {
+    case 'sunny': return svg(size, sunC, '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
+    case 'clear-night': return svg(size, moonC, '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>');
+    case 'partlycloudy-night': return svg(size, cloudC, `<path stroke="${moonC}" d="M10.083 9A6.002 6.002 0 0 1 16 4a4.243 4.243 0 0 0 6 6c0 2.22-1.206 4.16-2.999 5.197"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/>`);
+    case 'partlycloudy': return svg(size, cloudC, `<g stroke="${sunC}"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.947 12.65a4 4 0 0 0-5.925-4.128"/></g><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/>`);
+    case 'rainy': case 'pouring': return svg(size, rainC, `${RAIN_CLOUD}<path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/>`);
+    case 'lightning': case 'lightning-rainy': return svg(size, rainC, `${RAIN_CLOUD}<path d="m13 12-3 5h4l-3 5"/>`);
+    case 'snowy': case 'snowy-rainy': case 'hail': return svg(size, rainC, `${RAIN_CLOUD}<path d="M8 15h.01"/><path d="M8 19h.01"/><path d="M12 17h.01"/><path d="M12 21h.01"/><path d="M16 15h.01"/><path d="M16 19h.01"/>`);
+    case 'fog': return svg(size, cloudC, `${RAIN_CLOUD}<path d="M16 17H7"/><path d="M17 21H9"/>`);
+    case 'windy': case 'windy-variant': return svg(size, cloudC, '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>');
+    default: return svg(size, cloudC, '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>');
+  }
+}
+const PILL_ICONS = {
+  recycle: '<path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5"/><path d="M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12"/><path d="m14 16-3 3 3 3"/><path d="M8.293 13.596 7.196 9.5 3.1 10.598"/><path d="m9.344 5.811 1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843"/><path d="m13.378 9.633 4.096 1.098 1.097-4.096"/>',
+  garage: '<path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/>',
+  door: '<path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/>',
+  thermo: '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+};
+
+// ---------- auth + connection (same as cozyla.html) ----------
+const devToken = localStorage.getItem('devToken');
+let auth, parentConn = null;
+try { parentConn = window.parent !== window && window.parent.hassConnection; } catch (e) { /* cross-origin parent */ }
+if (parentConn) {
+  ({ auth } = await parentConn);
+} else if (devToken) {
+  auth = createLongLivedTokenAuth(localStorage.getItem('devUrl'), devToken);
+} else {
+  try {
+    auth = await getAuth({
+      hassUrl: location.origin,
+      loadTokens: async () => JSON.parse(localStorage.getItem('hassTokens') || 'null'),
+      saveTokens: (t) => localStorage.setItem('hassTokens', JSON.stringify(t)),
+    });
+  } catch (e) { if (e !== ERR_HASS_HOST_REQUIRED) throw e; }
+  if (location.search.includes('auth_callback')) history.replaceState(null, '', location.pathname);
+}
+hassUrl = auth.data?.hassUrl || location.origin;
+conn = await createConnection({ auth });
+
+conn.addEventListener('ready', loadCalendar);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  Promise.race([conn.ping(), new Promise((_, rej) => setTimeout(rej, 5000))]).catch(() => conn.reconnect(true));
+});
+
+conn.subscribeMessage((m) => {
+  for (const [id, e] of Object.entries(m.a || {})) S[id] = { state: e.s, attributes: e.a };
+  for (const [id, d] of Object.entries(m.c || {})) {
+    const e = S[id];
+    if (!e) continue;
+    if (d['+']) { if ('s' in d['+']) e.state = d['+'].s; Object.assign(e.attributes, d['+'].a); }
+    (d['-']?.a || []).forEach((k) => delete e.attributes[k]);
+  }
+  (m.r || []).forEach((id) => delete S[id]);
+  render();
+}, { type: 'subscribe_entities', entity_ids: WATCH });
+
+conn.subscribeMessage((m) => { forecast = m.forecast || []; render(); },
+  { type: 'weather/subscribe_forecast', entity_id: WEATHER, forecast_type: 'daily' });
+
+async function loadCalendar() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const end = new Date(start); end.setDate(end.getDate() + DAYS);
+  const r = await conn.sendMessagePromise({
+    type: 'call_service', domain: 'calendar', service: 'get_events', return_response: true,
+    target: { entity_id: CALENDARS },
+    service_data: { start_date_time: start.toISOString(), end_date_time: end.toISOString() },
+  });
+  const seen = new Set();
+  events = CALENDARS.flatMap((id) => r.response[id]?.events || [])
+    .filter((e) => { const k = `${e.start}|${e.summary.trim().toLowerCase()}`; return !seen.has(k) && seen.add(k); });
+  render();
+}
+loadCalendar();
+setInterval(loadCalendar, 10 * 60e3);
+
+// ---------- rendering ----------
+let queued = false;
+function render() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; renderNow(); renderBadges(); renderWeek(); syncScene(); });
+}
+
+const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+function renderClock() {
+  const n = new Date(), [hm, ap] = fmtTime(n).split(' ');
+  $('time').textContent = hm;
+  $('ampm').textContent = ap || '';
+  $('date').textContent = n.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+const night = () => st('sun.sun') === 'below_horizon';
+function renderNow() {
+  const w = S[WEATHER];
+  const NIGHT_ICON = { sunny: 'clear-night', partlycloudy: 'partlycloudy-night' };
+  $('nowIcon').innerHTML = w ? icon((night() && NIGHT_ICON[w.state]) || w.state, 34) : '';
+  $('temp').textContent = w ? `${Math.round(w.attributes.temperature)}°` : '';
+  const g = st('input_text.greeting');
+  $('greeting').textContent = g && g !== 'unknown' && g !== 'unavailable' ? g : (attr('sensor.sidebar', 'greeting') || '');
+}
+
+// HA weather + sun + calendar date → the 3D scene's state
+const SCENE_WX = { sunny: 'clear', 'clear-night': 'clear', partlycloudy: 'clear', rainy: 'rain', pouring: 'rain',
+  lightning: 'storm', 'lightning-rainy': 'storm', snowy: 'snow', 'snowy-rainy': 'snow', hail: 'snow', fog: 'fog' };
+// NOAA / NWS: the nearest station's latest observation (visibility, cloud layers with base heights, gusts,
+// present weather with intensity), straight from api.weather.gov (public, no key, CORS-open). Met.no fills any gap.
+let nws = null;
+async function pollNws() {
+  try {
+    const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); return r.json(); };
+    if (!pollNws.station) {
+      const pt = await get(`https://api.weather.gov/points/${attr('zone.home', 'latitude').toFixed(4)},${attr('zone.home', 'longitude').toFixed(4)}`);
+      pollNws.station = (await get(pt.properties.observationStations)).features[0].properties.stationIdentifier;
+    }
+    const ob = (await get(`https://api.weather.gov/stations/${pollNws.station}/observations/latest`)).properties;
+    nws = Date.now() - new Date(ob.timestamp) < 2 * 3600e3 ? ob : null; // stations report hourly; older than 2h → Met.no only
+    syncScene();
+  } catch (e) { console.warn('NWS', e); }
+}
+setInterval(pollNws, 10 * 60e3);
+
+const KMH_MPH = .621371, AMOUNT = { FEW: .2, SCT: .45, BKN: .75, OVC: 1, VV: 1 };
+const q = (x) => x?.value ?? null; // NWS values are {value, unitCode}, null when the station didn't report
+function fromNws(w) {
+  if (!nws) return {};
+  const pw = (nws.presentWeather || []).map((p) => p.weather || ''), has = (re) => pw.some((x) => re.test(x));
+  const vis = q(nws.visibility), out = {};
+  const wx = has(/thunder/) ? 'storm' : has(/snow|ice|hail/) ? 'snow' : has(/rain|drizzle/) ? 'rain' : has(/fog/) && vis != null && vis < 1600 ? 'fog' : null;
+  // Cloud layers: low (< 2 km) heap or sheet depending on amount and rain, mid = altocumulus, high = cirrus.
+  const layers = (nws.cloudLayers || []).filter((l) => AMOUNT[l.amount]).map((l) => {
+    const cover = AMOUNT[l.amount], base = q(l.base) ?? 1000;
+    return { cover, kind: base > 6000 ? 'cirrus' : base > 2000 ? 'altocumulus' : wx === 'storm' ? 'cumulonimbus' : wx === 'rain' || wx === 'snow' ? 'nimbostratus' : cover >= .75 ? 'stratus' : 'cumulus' };
+  });
+  if (wx === 'storm' && !layers.some((l) => l.kind === 'cumulonimbus')) layers.push({ kind: 'cumulonimbus', cover: .8 });
+  if (nws.cloudLayers?.length) { out.cloudLayers = layers; out.cloud = Math.max(0, ...layers.map((l) => l.cover)); }
+  out.weather = wx || (out.cloud >= .75 ? 'cloudy' : out.cloud != null ? 'clear' : SCENE_WX[w.state] || 'cloudy');
+  const intensity = (nws.presentWeather || []).find((p) => /rain|drizzle|snow|thunder/.test(p.weather || ''))?.intensity;
+  if (wx) out.precip = has(/drizzle/) || intensity === 'light' ? .35 : intensity === 'heavy' ? 1 : .65;
+  // Visibility (m): 10+ miles is clear air, 1 mile is thick haze.
+  if (vis != null) out.haze = Math.pow(Math.max(0, 1 - vis / 16093), 1.5) * .95;
+  if (q(nws.windSpeed) != null) out.windMph = q(nws.windSpeed) * KMH_MPH;
+  if (q(nws.windDirection) != null) out.windDir = q(nws.windDirection);
+  out.gustMph = (q(nws.windGust) ?? 0) * KMH_MPH;
+  return out;
+}
+
+addEventListener('canopy-scene', render);
+function syncScene() {
+  const w = S[WEATHER];
+  if (!w || !window.canopyScene) return;
+  if (!pollNws.started && attr('zone.home', 'latitude') != null) { pollNws.started = true; pollNws(); }
+  const m = new Date().getMonth(), elev = attr('sun.sun', 'elevation') ?? 0, mph = w.attributes.wind_speed ?? 0;
+  window.canopyScene.setCondition({
+    weather: SCENE_WX[w.state] || 'cloudy',
+    cloud: (w.attributes.cloud_coverage ?? 50) / 100,
+    cloudLayers: null, precip: w.state === 'pouring' ? 1 : .65, gustMph: 0,
+    temperature: w.attributes.temperature, windMph: mph, windDir: w.attributes.wind_bearing ?? 270,
+    // Fallback when NWS has no visibility: estimate haze from how close the air is to saturation (dew point spread, °F)
+    haze: Math.max(0, Math.min(1, (6 - (w.attributes.temperature - (w.attributes.dew_point ?? -99))) / 6)) * .7,
+    ...fromNws(w),
+    season: m >= 2 && m <= 4 ? 'spring' : m >= 5 && m <= 7 ? 'summer' : m >= 8 && m <= 10 ? 'autumn' : 'winter',
+    // civil twilight (sun within 6° of the horizon) is dawn or dusk
+    // ponytail: night below -12° (nautical twilight, properly dark); evening is -6° to -12° after sunset
+    elevation: attr('sun.sun', 'elevation'), rising: !!attr('sun.sun', 'rising'),
+    phase: elev > 6 ? 'day' : elev < -12 ? 'night' : attr('sun.sun', 'rising') ? 'dawn' : elev < -6 ? 'evening' : 'dusk',
+  });
+}
+
+function pill(cls, iconKey, text, action) {
+  const tag = action ? 'button' : 'span';
+  return `<${tag} ${action ? `data-action="${action}"` : ''} class="pill ${cls}">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PILL_ICONS[iconKey]}</svg>${esc(text)}</${tag}>`;
+}
+function renderBadges() {
+  const b = [];
+  if (st('input_boolean.hot_water_temp_low') === 'on') b.push(pill('warn', 'thermo', `Hot water ${Math.round(st('sensor.hot_water_tank_temperature'))}°`));
+  if (st('input_boolean.recycling_week') === 'on') b.push(pill('good', 'recycle', 'Recycling'));
+  if (st('cover.garage_door_cover') === 'open') b.push(pill('bad', 'garage', 'Garage open', 'close-garage'));
+  if (st('binary_sensor.basement_entrance') === 'on') b.push(pill('bad', 'door', 'Basement door open'));
+  if (st('input_boolean.system_log_error') === 'on') b.push(pill('bad', 'alert', 'Error logged'));
+  $('badges').innerHTML = b.join('');
+}
+$('badges').addEventListener('click', (e) => {
+  if (e.target.closest('[data-action="close-garage"]'))
+    conn.sendMessagePromise({ type: 'call_service', domain: 'cover', service: 'close_cover', target: { entity_id: 'cover.garage_door_cover' } });
+});
+
+const parseDate = (s) => (s.length === 10 ? new Date(`${s}T00:00`) : new Date(s));
+const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const mealsOn = (date) => (attr('sensor.meal_plan', 'mealplan_array') || []).filter((m) => m.date === date && m.title);
+const titleOf = (list, type) => list.find((m) => m.entry_type === type)?.title || '';
+const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
+function renderWeek() {
+  const now = new Date();
+  $('week').innerHTML = Array.from({ length: DAYS }, (_, i) => {
+    const day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + i);
+    const next = new Date(day); next.setDate(day.getDate() + 1);
+    const f = forecast.find((x) => new Date(x.datetime).toDateString() === day.toDateString());
+    const rain = f?.precipitation || 0;
+    const wx = f ? `<div class="wx">${icon(f.condition, 34)}<span class="hi">${Math.round(f.temperature)}°</span><span class="lo">${Math.round(f.templow ?? f.temperature)}°</span>
+      <span class="rain">${rain ? `${rain}" rain` : ''}</span></div>` : '';
+    const list = events
+      .map((e) => ({ ...e, s: parseDate(e.start), e: parseDate(e.end), allDay: e.start.length === 10 }))
+      .filter((e) => e.s < next && e.e > day)
+      .sort((a, b) => b.allDay - a.allDay || a.s - b.s);
+    const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day.toLocaleDateString([], { weekday: 'long' });
+    const rows = list.slice(0, EVENTS_PER_DAY).map((e) => `<div class="ev ${e.e < now ? 'past' : ''}">
+        <div class="t">${e.allDay ? 'All day' : fmtTime(e.s)}</div><div class="s">${esc(e.summary)}</div></div>`).join('');
+    const more = list.length > EVENTS_PER_DAY ? `<div class="more">+${list.length - EVENTS_PER_DAY} more</div>` : '';
+    const date = isoDate(day), dm = mealsOn(date);
+    const meal = (type, name) => { const v = titleOf(dm, type); return `<div class="m"><span>${name}</span><b class="${v ? '' : 'none'}">${v ? esc(v) : '—'}</b></div>`; };
+    return `<div class="cal ${i ? '' : 'today'}">
+      <div class="head"><b>${label}</b><span>${day.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>
+      ${wx}<div class="line"></div>
+      <div class="evs" role="link" aria-label="Open calendar">${rows || '<div class="empty">Nothing scheduled</div>'}${more}</div>
+      <div class="line"></div>
+      <div class="meals">${meal('lunch', 'Lunch')}${meal('dinner', 'Dinner')}
+        <button class="edit" data-date="${date}" aria-label="Edit meals for ${day.toLocaleDateString([], { weekday: 'long' })}">${PENCIL}</button></div>
+    </div>`;
+  }).join('');
+}
+
+// tap events → Calendar view; pencil → meal editor (existing webhook, keeps any stored breakfast)
+$('week').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-date]');
+  if (!btn) { if (e.target.closest('.evs')) goView('full-calendar'); return; }
+  const date = btn.dataset.date, dm = mealsOn(date), f = $('mealDialog').querySelector('form').elements;
+  f.lunch.value = titleOf(dm, 'lunch');
+  f.dinner.value = titleOf(dm, 'dinner');
+  $('mdTitle').textContent = parseDate(date).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  $('mealDialog').dataset.date = date;
+  $('mealDialog').returnValue = ''; // Esc/backdrop close must not reuse a previous 'save'
+  $('mealDialog').showModal();
+});
+$('mealDialog').addEventListener('close', () => {
+  const d = $('mealDialog');
+  if (d.returnValue !== 'save') return;
+  const f = d.querySelector('form').elements;
+  fetch(`${hassUrl}/api/webhook/meal-plan-update`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date: d.dataset.date, breakfast: titleOf(mealsOn(d.dataset.date), 'breakfast'), lunch: f.lunch.value.trim(), dinner: f.dinner.value.trim() }),
+  });
+});
+
+// drift back to today a minute after the last swipe
+let weekIdle;
+$('week').addEventListener('scroll', () => {
+  clearTimeout(weekIdle);
+  weekIdle = setTimeout(() => $('week').scrollTo({ left: 0, behavior: 'smooth' }), 60e3);
+}, { passive: true });
+
+// ---------- clock ----------
+let lastMinute;
+setInterval(function tick() {
+  const n = new Date();
+  if (n.getMinutes() !== lastMinute) { lastMinute = n.getMinutes(); renderClock(); render(); } // day rollover, past events, season
+  return tick;
+}(), 1000);
+</script>
+</body>
+</html>
