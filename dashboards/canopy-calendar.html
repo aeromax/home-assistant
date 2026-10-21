@@ -12,6 +12,13 @@
   html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
     background: radial-gradient(ellipse 1400px 900px at 70% -10%, #1d3a5c 0%, #10213a 45%, #0c1825 100%) #0c1825;
     font-family: 'Instrument Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  /* sky behind everything (canopy's palette, see paintSky), then a veil so text stays readable in any phase */
+  /* page transitions: fade in on load, fade out just before goView hands the iframe to the next view (html keeps the dark background) */
+  body { animation: pagein .45s ease-out; transition: opacity .22s ease-in; }
+  html.leaving body { opacity: 0; }
+  @keyframes pagein { from { opacity: 0; } }
+  #sky, .veil { position: fixed; inset: 0; pointer-events: none; }
+  .veil { background: linear-gradient(180deg, rgba(6,12,20,.4), rgba(6,12,20,.62)); }
   .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 40px 40px 0; }
   button { font-family: inherit; color: inherit; background: none; border: 0; }
 
@@ -35,7 +42,7 @@
   .d.sel { background: rgba(240,205,152,.09); box-shadow: inset 0 0 0 2px rgba(240,205,152,.5); }
   .d .n { align-self: flex-start; min-width: 36px; height: 36px; margin-bottom: 2px; display: grid; place-items: center; border-radius: 999px; font-size: 19px; font-weight: 500; }
   .d.today .n { background: var(--accent); color: #1a1408; font-weight: 600; }
-  .chip { font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 7px; border-radius: 7px; background: rgba(255,255,255,.07); }
+  .chip { cursor: pointer; font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 7px; border-radius: 7px; background: rgba(255,255,255,.07); }
   .chip.all { background: rgba(240,205,152,.16); color: #f7e2c0; }
   .chip.past { opacity: .5; }
   .d .more { font-size: 13px; color: var(--faint); padding-left: 7px; }
@@ -69,15 +76,22 @@
   #evDialog button { flex: 1; height: 58px; border-radius: 14px; font-size: 18px; font-weight: 600; background: rgba(255,255,255,.08); }
   #evDialog button[value=save] { background: var(--accent); color: #1a1408; }
   #evDialog button:disabled { opacity: .5; }
+  #evDialog .del { display: none; flex: 0 0 auto; padding: 0 22px; background: rgba(255,120,120,.14); color: #ffc4c4; }
+  #evDialog.editing .del { display: block; }
 
-  #nav { display: grid; grid-template-columns: repeat(8, 1fr); margin: 0 -40px; padding: 18px 40px 30px;
+  #nav { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -40px; padding: 18px 40px 30px;
     background: rgba(6,12,20,.82); border-top: 1px solid rgba(255,255,255,.08); }
   #nav a { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; color: var(--faint); text-decoration: none; }
   #nav a[aria-current] { color: var(--accent); }
+  #nav a { position: relative; }
+  #nav .dot { position: absolute; top: -6px; left: calc(50% + 6px); min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 12px;
+    display: grid; place-items: center; background: #ff6b6b; color: #1a0808; font-size: 14px; font-weight: 700; border: 2px solid rgba(6,12,20,.9); }
+  #nav .dot[hidden] { display: none; }
   #nav svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 </style>
 </head>
 <body>
+<div id="sky" aria-hidden="true"></div><div class="veil" aria-hidden="true"></div>
 <main class="ui" id="ui">
   <header>
     <h1 id="month"></h1>
@@ -92,7 +106,7 @@
   <section id="grid" aria-label="Calendar"></section>
   <dialog id="evDialog">
     <form method="dialog">
-      <h2>New event</h2>
+      <h2 id="evTitle">New event</h2>
       <label>What<input name="summary" required autocomplete="off"></label>
       <label class="allday"><input type="checkbox" name="allDay">All day</label>
       <div class="row">
@@ -103,16 +117,14 @@
       <label>Calendar<select name="cal"></select></label>
       <label>Where<input name="location" autocomplete="off" placeholder="Optional"></label>
       <p id="evErr" role="alert"></p>
-      <div class="btns"><button value="cancel" formnovalidate>Cancel</button><button value="save">Add</button></div>
+      <div class="btns"><button class="del" value="delete" formnovalidate>Delete</button><button value="cancel" formnovalidate>Cancel</button><button value="save" id="evSave">Add</button></div>
     </form>
   </dialog>
   <nav id="nav" aria-label="Sections">
     <a href="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>Home</a>
     <a href="full-calendar" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</a>
     <a href="house"><svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>House</a>
-    <a href="kids"><svg viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>Lunch</a>
-    <a href="school"><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
-    <a href="people"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>People</a>
+    <a href="school"><span class="dot" hidden></span><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
     <a href="media"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</a>
     <a href="log-view"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>Systems</a>
   </nav>
@@ -120,6 +132,12 @@
 <script>
   // same view switching as canopy.html: push the HA parent's history instead of reloading
   window.goView = (path) => {
+    // fade out first; the safety timer un-fades if the navigation never happens
+    document.documentElement.classList.add('leaving');
+    setTimeout(() => document.documentElement.classList.remove('leaving'), 2000);
+    setTimeout(() => go(path), 230);
+  };
+  const go = (path) => {
     try {
       if (parent === window) throw 0;
       const dash = parent.location.pathname.split('/')[1], url = `/${dash}/${path}`;
@@ -144,6 +162,25 @@ const CALENDARS = ['calendar.maxpalmer_gmail_com', 'calendar.lauren_palmer10_gma
 // household names for the picker (HA's friendly names are the Google account emails)
 const CAL_NAMES = { 'calendar.maxpalmer_gmail_com': 'Max', 'calendar.lauren_palmer10_gmail_com': 'Lauren' };
 const CHIPS = { month: 5, '2w': 10 }; // per cell; the selected-day list shows everything
+
+// ---------- sky: the 3D scene's palette as a gradient, blended by the sun's elevation (same keyframes as canopy-scene.js) ----------
+const SKY = { night: ['#02060d', '#08121c', '#1c2027'], dawn: ['#cce0ff', '#f29f63', '#ff8c66'], day: ['#38a5ff', '#94c1d4', '#e9dbc1'],
+  dusk: ['#889fce', '#ffae00', '#e9a573'], evening: ['#00408f', '#ffbe4d', '#f46d25'], storm: ['#857c51', '#5f5b44', '#667482'],
+  overcastDay: ['#b0bfc9', '#c4c9cf', '#ffffff'], overcastNight: ['#162434', '#4a5e6b', '#7f7f7d'], overcastDark: ['#070b10', '#141c22', '#262a2c'] };
+const PHASE_AT = { rising: [[-12, 'night'], [-2, 'dawn'], [9, 'day']], setting: [[-14, 'night'], [-8, 'evening'], [-1, 'dusk'], [9, 'day']] };
+const OVERCAST = ['cloudy', 'fog', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'hail'];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixHex = (a, b, f) => `rgb(${rgb(a).map((c, i) => Math.round(c + (rgb(b)[i] - c) * f)).join()})`;
+function paintSky(sun, wx) {
+  const elev = sun?.elevation;
+  if (elev == null) return; // keep the page's plain background until sun.sun arrives
+  const k = PHASE_AT[sun.rising ? 'rising' : 'setting'];
+  let a = k[0][1], b = a, f = 0;
+  if (elev > k[0][0]) { a = b = 'day'; for (let i = 1; i < k.length; i++) if (elev < k[i][0]) { a = k[i - 1][1]; b = k[i][1]; f = (elev - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); break; } }
+  const look = (ph) => SKY[wx?.startsWith('lightning') ? 'storm' : OVERCAST.includes(wx) ? (ph === 'day' ? 'overcastDay' : ph === 'night' ? 'overcastDark' : 'overcastNight') : ph];
+  const [A, B] = [look(a), look(b)];
+  document.getElementById('sky').style.background = `linear-gradient(180deg, ${mixHex(A[0], B[0], f)} 0%, ${mixHex(A[1], B[1], f)} 55%, ${mixHex(A[2], B[2], f)} 100%)`;
+}
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -170,7 +207,10 @@ if (parentConn) {
   } catch (e) { if (e !== ERR_HASS_HOST_REQUIRED) throw e; }
   if (location.search.includes('auth_callback')) history.replaceState(null, '', location.pathname);
 }
-const conn = await createConnection({ auth });
+// Don't wait for the websocket before painting: calls on `conn` queue until it's up, so the cached snapshot below can render at once
+const connP = createConnection({ auth });
+const lazyConn = new Proxy({}, { get: (_, k) => (...a) => connP.then((c) => c[k](...a)) });
+const conn = lazyConn;
 // calendars HA can add events to (supported_features bit 1 = CREATE_EVENT), for the + dialog
 conn.subscribeMessage((m) => {
   const opts = Object.entries(m.a || {}).filter(([, e]) => e.a.supported_features & 1)
@@ -178,11 +218,31 @@ conn.subscribeMessage((m) => {
     .sort((a, b) => CALENDARS.indexOf(a[0]) - CALENDARS.indexOf(b[0]));
   if (opts.length) $('evDialog').querySelector('select').innerHTML = opts.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
 }, { type: 'subscribe_entities', entity_ids: CALENDARS });
+// school nav badge (missing assignments) and the sky (sun + weather)
+const E = {};
+function refreshExtras() {
+  const n = +E['sensor.missing_assignments']?.s || 0, dot = document.querySelector('#nav .dot');
+  dot.textContent = n || ''; dot.hidden = !n;
+  paintSky(E['sun.sun']?.a, E['weather.forecast_home']?.s);
+}
+conn.subscribeMessage((m) => {
+  for (const [id, e] of Object.entries(m.a || {})) E[id] = { s: e.s, a: e.a };
+  for (const [id, e] of Object.entries(m.c || {})) { const p = e['+'] || {}; E[id] = { s: p.s ?? E[id]?.s, a: { ...E[id]?.a, ...p.a } }; }
+  refreshExtras(); cacheSave(snapshot);
+}, { type: 'subscribe_entities', entity_ids: ['sensor.missing_assignments', 'sun.sun', 'weather.forecast_home'] });
+setInterval(refreshExtras, 60e3);
 conn.addEventListener('ready', load);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   Promise.race([conn.ping(), new Promise((_, rej) => setTimeout(rej, 5000))]).catch(() => conn.reconnect(true));
 });
+
+// ---------- instant paint: last snapshot from localStorage, replaced as live data arrives ----------
+// Only real data arrivals refresh the stamp, and a snapshot older than 30 min is ignored, so a dead connection can't keep stale data looking fresh.
+const CACHE_KEY = 'canopy:calendar', CACHE_MS = 30 * 60e3;
+const cacheGet = () => { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); return c && Date.now() - c.t < CACHE_MS ? c : null; } catch { return null; } };
+let cacheTimer;
+const cacheSave = (data) => { clearTimeout(cacheTimer); cacheTimer = setTimeout(() => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), ...data() })); } catch { /* full or blocked: just no cache */ } }, 1000); };
 
 // ---------- state ----------
 // view = first of the month (month mode) or the first Sunday shown (2-week mode)
@@ -195,20 +255,31 @@ const gridStart = () => (mode === 'month' ? sunday(view) : view);
 // month: 5 rows unless the month spills into a 6th
 const cells = () => (mode === '2w' ? 14 : addDays(sunday(view), 35) <= new Date(view.getFullYear(), view.getMonth() + 1, 0) ? 42 : 35);
 
-async function load() {
-  const start = gridStart(), end = addDays(start, cells()), shown = `${mode}${+view}`;
-  const r = await conn.sendMessagePromise({
-    type: 'call_service', domain: 'calendar', service: 'get_events', return_response: true,
-    target: { entity_id: CALENDARS },
-    service_data: { start_date_time: start.toISOString(), end_date_time: end.toISOString() },
-  });
-  if (`${mode}${+view}` !== shown) return; // user paged on while this was in flight
-  // the same event often sits on several family calendars; show it once
-  const seen = new Set();
-  events = CALENDARS.flatMap((id) => r.response[id]?.events || [])
-    .filter((e) => { const k = `${e.start}|${e.summary.trim().toLowerCase()}`; return !seen.has(k) && seen.add(k); })
-    .map((e) => ({ ...e, s: parseDate(e.start), e: parseDate(e.end), allDay: e.start.length === 10 }))
-    .sort((a, b) => b.allDay - a.allDay || a.s - b.s);
+// calendar/event/subscribe (not get_events) because only it returns each event's uid, which edit/delete need
+let unsubs = [], buckets = {}, bucketsKey = '', loadId = 0;
+const rangeKey = () => `${mode}|${+gridStart()}|${cells()}`;
+const snapshot = () => ({ key: bucketsKey, buckets, E });
+function load() {
+  const id = ++loadId, start = gridStart(), end = addDays(start, cells());
+  unsubs.forEach((u) => u.then((f) => f && f()));
+  if (bucketsKey !== rangeKey()) { buckets = {}; bucketsKey = rangeKey(); } // same range (reload after an edit, cached paint): keep showing events until the fresh ones land
+  unsubs = CALENDARS.map((cal) => conn.subscribeMessage((m) => {
+    if (id !== loadId) return; // user paged on
+    buckets[cal] = m.events || [];
+    rebuild(); cacheSave(snapshot);
+  }, { type: 'calendar/event/subscribe', entity_id: cal, start: start.toISOString(), end: end.toISOString() }).catch(() => {}));
+}
+function rebuild() {
+  // the same event often sits on several family calendars; show it once, remembering every copy
+  const seen = new Map();
+  events = [];
+  for (const cal of CALENDARS) for (const e of buckets[cal] || []) {
+    const k = `${e.start}|${e.summary.trim().toLowerCase()}`, copy = { cal, uid: e.uid, recurrence_id: e.recurrence_id };
+    if (seen.has(k)) { seen.get(k).copies.push(copy); continue; }
+    const x = { ...e, s: parseDate(e.start), e: parseDate(e.end), allDay: e.start.length === 10, copies: [copy] };
+    seen.set(k, x); events.push(x);
+  }
+  events.sort((a, b) => b.allDay - a.allDay || a.s - b.s).forEach((x, i) => { x.id = i; });
   render();
 }
 const on = (day) => { const next = addDays(day, 1); return events.filter((e) => e.s < next && e.e > day); };
@@ -227,7 +298,7 @@ function render() {
     const day = addDays(start, i), list = on(day);
     const cls = [mode === 'month' && day.getMonth() !== view.getMonth() && 'out', +day === +today && 'today', +day === +selected && 'sel'].filter(Boolean).join(' ');
     const chips = list.slice(0, max).map((e) =>
-      `<span class="chip ${e.allDay ? 'all' : ''} ${e.e < now ? 'past' : ''}">${e.allDay ? '' : `${fmtTime(e.s).replace(':00', '').replace(' ', '').toLowerCase()} `}${esc(e.summary)}</span>`).join('');
+      `<span class="chip ${e.allDay ? 'all' : ''} ${e.e < now ? 'past' : ''}" data-id="${e.id}">${e.allDay ? '' : `${fmtTime(e.s).replace(':00', '').replace(' ', '').toLowerCase()} `}${esc(e.summary)}</span>`).join('');
     const more = list.length > max ? `<span class="more">+${list.length - max} more</span>` : '';
     return `<button class="d ${cls}" data-i="${i}" aria-label="${day.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, ${list.length} events">
       <span class="n">${day.getDate()}</span>${chips}${more}</button>`;
@@ -243,6 +314,8 @@ function render() {
 
 const show = (v, sel) => { view = v; selected = sel; events = []; render(); load(); };
 $('grid').addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (chip) return openDialog(events.find((x) => x.id === +chip.dataset.id));
   const b = e.target.closest('.d');
   if (!b) return;
   const day = addDays(gridStart(), +b.dataset.i);
@@ -265,18 +338,35 @@ $('modes').addEventListener('click', (e) => {
 const evForm = $('evDialog').querySelector('form'), F = evForm.elements;
 const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-$('add').addEventListener('click', () => {
-  const next = new Date(); next.setMinutes(0, 0, 0); next.setHours(next.getHours() + 1);
+let editing = null, armed = false; // editing = the event being edited (null when adding)
+function openDialog(ev) {
+  editing = ev; armed = false;
   evForm.reset();
-  F.date.value = isoDay(selected);
-  F.start.value = F.start.dataset.prev = hm(next);
-  F.end.value = next.getHours() === 23 ? '23:59' : hm(new Date(+next + 3600e3));
-  try { const c = localStorage.getItem('calAddTo'); if ([...F.cal.options].some((o) => o.value === c)) F.cal.value = c; } catch {}
-  $('evErr').textContent = '';
-  $('evDialog').classList.remove('allday-on');
-  $('evDialog').showModal();
-  F.summary.focus();
-});
+  const d = $('evDialog'); d.classList.toggle('editing', !!ev);
+  $('evTitle').textContent = ev ? 'Edit event' : 'New event';
+  $('evSave').textContent = ev ? 'Save' : 'Add';
+  d.querySelector('.del').textContent = 'Delete';
+  $('evErr').textContent = ev && (ev.rrule || ev.recurrence_id) ? 'Repeating event: changes apply to this one only.' : '';
+  if (ev) {
+    ev.span = Math.round((ev.e - ev.s) / 864e5);
+    F.summary.value = ev.summary; F.location.value = ev.location || '';
+    F.allDay.checked = ev.allDay;
+    F.date.value = isoDay(ev.s);
+    if (!ev.allDay) { F.start.value = F.start.dataset.prev = hm(ev.s); F.end.value = isoDay(ev.e) === isoDay(ev.s) ? hm(ev.e) : '23:59'; }
+    if ([...F.cal.options].some((o) => o.value === ev.copies[0].cal)) F.cal.value = ev.copies[0].cal;
+  } else {
+    const next = new Date(); next.setMinutes(0, 0, 0); next.setHours(next.getHours() + 1);
+    F.date.value = isoDay(selected);
+    F.start.value = F.start.dataset.prev = hm(next);
+    F.end.value = next.getHours() === 23 ? '23:59' : hm(new Date(+next + 3600e3));
+    try { const c = localStorage.getItem('calAddTo'); if ([...F.cal.options].some((o) => o.value === c)) F.cal.value = c; } catch {}
+  }
+  d.classList.toggle('allday-on', F.allDay.checked);
+  d.showModal();
+  if (!ev) F.summary.focus();
+}
+$('add').addEventListener('click', () => openDialog(null));
+const removeCopies = (ev) => Promise.all(ev.copies.map((c) => conn.sendMessagePromise({ type: 'calendar/event/delete', entity_id: c.cal, uid: c.uid, ...(c.recurrence_id && { recurrence_id: c.recurrence_id }) })));
 F.allDay.addEventListener('change', () => $('evDialog').classList.toggle('allday-on', F.allDay.checked));
 // keep the length when the start moves, like Google Calendar
 F.start.addEventListener('change', (e) => {
@@ -288,26 +378,40 @@ F.start.addEventListener('change', (e) => {
   F.end.value = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
 });
 evForm.addEventListener('submit', async (e) => {
-  if (e.submitter?.value !== 'save') return; // Cancel closes normally
+  if (e.submitter?.value === 'cancel') return; // Cancel closes normally
   e.preventDefault();
+  if (e.submitter.value === 'delete') {
+    if (!armed) { armed = true; e.submitter.textContent = 'Tap again to delete'; return; }
+    e.submitter.disabled = true;
+    try { await removeCopies(editing); $('evDialog').close(); load(); }
+    catch (err) { $('evErr').textContent = `Couldn't delete it: ${err.message || err.code || err}`; }
+    finally { e.submitter.disabled = false; }
+    return;
+  }
   const summary = F.summary.value.trim(), date = F.date.value;
   if (!summary || !date) return;
   if (!F.allDay.checked && !(F.start.value && F.end.value && F.end.value > F.start.value)) { $('evErr').textContent = 'End time needs to be after the start.'; return; }
-  const data = { summary, ...(F.location.value.trim() && { location: F.location.value.trim() }) };
-  if (F.allDay.checked) Object.assign(data, { start_date: date, end_date: isoDay(addDays(parseDate(date), 1)) }); // end date is exclusive
+  const data = { summary, ...(F.location.value.trim() && { location: F.location.value.trim() }), ...(editing?.description && { description: editing.description }) };
+  if (F.allDay.checked) Object.assign(data, { start_date: date, end_date: isoDay(addDays(parseDate(date), Math.max(1, editing?.allDay ? editing.span : 1))) }); // end date is exclusive
   else Object.assign(data, { start_date_time: `${date} ${F.start.value}:00`, end_date_time: `${date} ${F.end.value}:00` }); // HA's time zone
   e.submitter.disabled = true;
   try {
     await conn.sendMessagePromise({ type: 'call_service', domain: 'calendar', service: 'create_event', target: { entity_id: F.cal.value }, service_data: data });
     try { localStorage.setItem('calAddTo', F.cal.value); } catch {}
+    // no update service on Google calendars: the edit is a new event, then the old one goes
+    if (editing) try { await removeCopies(editing); } catch (err) { $('evErr').textContent = `Saved, but couldn't remove the old copy: ${err.message || err.code || err}`; load(); return; }
     $('evDialog').close();
     const d = parseDate(date);
     show(rangeFor(d), d); // jump to the new event's day; reloads events
   } catch (err) {
-    $('evErr').textContent = `Couldn't add it: ${err.message || err.code || err}`;
+    $('evErr').textContent = `Couldn't save it: ${err.message || err.code || err}`;
   } finally { e.submitter.disabled = false; }
 });
 
+{ // instant paint from the last snapshot (events only if it was for the range being shown)
+  const c = cacheGet();
+  if (c) { Object.assign(E, c.E); refreshExtras(); if (c.key === rangeKey()) { buckets = c.buckets; bucketsKey = c.key; rebuild(); } }
+}
 render();
 load();
 setInterval(load, 10 * 60e3);

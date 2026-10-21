@@ -10,14 +10,20 @@
   :root { --ink: #f3f1ea; --muted: rgba(243,241,234,.66); --faint: rgba(243,241,234,.42); --accent: #f0cd98; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1825; color: var(--ink);
     font-family: 'Instrument Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  #scene, #fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* page transitions: fade in on load, fade out just before goView hands the iframe to the next view (html keeps the dark background) */
+  body { animation: pagein .45s ease-out; transition: opacity .22s ease-in; }
+  html.leaving body { opacity: 0; }
+  @keyframes pagein { from { opacity: 0; } }
+  #scene, #fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1s ease-out; } /* fades in once the 3D scene is ready */
+  html.scene-on #scene, html.scene-on #fx { opacity: 1; }
   /* lightning: a CSS flash over the scene, so a strike costs no WebGL redraw */
   #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen;
     background: linear-gradient(180deg, rgba(214,226,255,.85), rgba(214,226,255,.25) 60%, rgba(214,226,255,.1)); }
   #flash.strike { animation: strike .7s ease-out; }
   @keyframes strike { 0% { opacity: 0 } 4% { opacity: 1 } 12% { opacity: .15 } 18% { opacity: .8 } 100% { opacity: 0 } }
   .scrim { position: fixed; inset: 0; pointer-events: none;
-    background: linear-gradient(180deg, rgba(6,12,20,.5) 0%, rgba(6,12,20,0) 30%, rgba(6,12,20,0) 55%, rgba(6,12,20,.72) 76%, rgba(6,12,20,.88) 100%); }
+    background: linear-gradient(180deg, rgba(6,12,20,.5) 0%, rgba(6,12,20,0) 30%, rgba(6,12,20,0) 55%, rgba(6,12,20,.72) 76%, rgba(6,12,20,.88) 100%),
+      rgba(6,12,20,.22); } /* the flat layer is a veil so text stays readable in any sky */
   /* UI is laid out at 1080px wide and zoomed to the viewport; the canvas renders at native size */
   .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 28px 80px 0; text-shadow: 0 2px 18px rgba(0,0,0,.35); }
   .top { display: flex; align-items: center; justify-content: space-between; min-height: 46px; }
@@ -78,10 +84,15 @@
   #mealDialog button { flex: 1; height: 58px; border: 0; border-radius: 14px; font-family: inherit; font-size: 18px; font-weight: 600; color: var(--ink); background: rgba(255,255,255,.08); }
   #mealDialog button[value=save] { background: var(--accent); color: #1a1408; }
   /* Bottom nav: the original Cozyla dashboard's sections (views copied into this dashboard) */
-  #nav { display: grid; grid-template-columns: repeat(8, 1fr); margin: 36px -80px 0; padding: 18px 40px 30px;
+  #nav { display: grid; grid-template-columns: repeat(6, 1fr); margin: 36px -80px 0; padding: 18px 40px 30px;
     background: rgba(6,12,20,.82); border-top: 1px solid rgba(255,255,255,.08); text-shadow: none; }
   #nav a { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; color: var(--faint); text-decoration: none; }
   #nav a[aria-current] { color: var(--accent); }
+  #nav a { position: relative; }
+  #nav .dot { position: absolute; top: -6px; left: calc(50% + 6px); min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 12px;
+    display: grid; place-items: center; background: #ff6b6b; color: #1a0808; font-size: 14px; font-weight: 700; border: 2px solid rgba(6,12,20,.9); }
+  #nav .dot[hidden] { display: none; }
+  .meals .m b i.kid { font-style: normal; font-weight: 600; }
   #nav svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 </style>
 </head>
@@ -123,9 +134,7 @@
     <a href="home" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>Home</a>
     <a href="full-calendar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</a>
     <a href="house"><svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>House</a>
-    <a href="kids"><svg viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>Lunch</a>
-    <a href="school"><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
-    <a href="people"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>People</a>
+    <a href="school"><span class="dot" hidden></span><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
     <a href="media"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</a>
     <a href="log-view"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>Systems</a>
   </nav>
@@ -133,6 +142,12 @@
 <script>
   // Nav links are view paths of this dashboard; switch the HA parent's view in place (no reload).
   window.goView = (path) => {
+    // fade out first; the safety timer un-fades if the navigation never happens
+    document.documentElement.classList.add('leaving');
+    setTimeout(() => document.documentElement.classList.remove('leaving'), 2000);
+    setTimeout(() => go(path), 230);
+  };
+  const go = (path) => {
     try {
       if (parent === window) throw 0;
       const dash = parent.location.pathname.split('/')[1], url = `/${dash}/${path}`;
@@ -167,14 +182,14 @@ const CALENDARS = ['calendar.maxpalmer_gmail_com', 'calendar.lauren_palmer10_gma
 const WEATHER = 'weather.forecast_home';
 const WATCH = ['sun.sun', 'zone.home', WEATHER, 'input_text.greeting', 'sensor.sidebar',
   'input_boolean.hot_water_temp_low', 'sensor.hot_water_tank_temperature', 'input_boolean.recycling_week', 'sensor.meal_plan',
-  'cover.garage_door_cover', 'binary_sensor.basement_entrance', 'input_boolean.system_log_error'];
+  'sensor.missing_assignments', 'sensor.infinite_campus_students', 'cover.garage_door_cover', 'input_boolean.system_log_error'];
 const EVENTS_PER_DAY = 3;
 const DAYS = 7; // ~3⅓ columns fit on screen; swipe for the rest
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const S = {};
-let forecast = [], events = [], conn, hassUrl;
+let forecast = [], events = [], openDoors = [], conn, hassUrl;
 const st = (id) => S[id]?.state;
 const attr = (id, a) => S[id]?.attributes?.[a];
 
@@ -223,7 +238,10 @@ if (parentConn) {
   if (location.search.includes('auth_callback')) history.replaceState(null, '', location.pathname);
 }
 hassUrl = auth.data?.hassUrl || location.origin;
-conn = await createConnection({ auth });
+// Don't wait for the websocket before painting: calls on `conn` queue until it's up, so the cached snapshot below can render at once
+const connP = createConnection({ auth });
+const lazyConn = new Proxy({}, { get: (_, k) => (...a) => connP.then((c) => c[k](...a)) });
+conn = lazyConn;
 
 conn.addEventListener('ready', loadCalendar);
 document.addEventListener('visibilitychange', () => {
@@ -240,11 +258,17 @@ conn.subscribeMessage((m) => {
     (d['-']?.a || []).forEach((k) => delete e.attributes[k]);
   }
   (m.r || []).forEach((id) => delete S[id]);
-  render();
+  render(); cacheSave(snapshot);
 }, { type: 'subscribe_entities', entity_ids: WATCH });
 
-conn.subscribeMessage((m) => { forecast = m.forecast || []; render(); },
+conn.subscribeMessage((m) => { forecast = m.forecast || []; render(); cacheSave(snapshot); },
   { type: 'weather/subscribe_forecast', entity_id: WEATHER, forecast_type: 'daily' });
+
+// which doors are open: HA evaluates this server-side and pushes the list when it changes (any door-class sensor, so no entity list to maintain)
+conn.subscribeMessage((m) => { openDoors = Array.isArray(m.result) ? m.result : []; render(); cacheSave(snapshot); }, {
+  type: 'render_template',
+  template: "{{ states.binary_sensor | selectattr('attributes.device_class','in',['door','garage_door','opening']) | rejectattr('entity_id','is_hidden_entity') | selectattr('state','eq','on') | map(attribute='name') | list }}",
+});
 
 async function loadCalendar() {
   const start = new Date(); start.setHours(0, 0, 0, 0);
@@ -257,17 +281,26 @@ async function loadCalendar() {
   const seen = new Set();
   events = CALENDARS.flatMap((id) => r.response[id]?.events || [])
     .filter((e) => { const k = `${e.start}|${e.summary.trim().toLowerCase()}`; return !seen.has(k) && seen.add(k); });
-  render();
+  render(); cacheSave(snapshot);
 }
 loadCalendar();
 setInterval(loadCalendar, 10 * 60e3);
+
+// ---------- instant paint: last snapshot from localStorage, replaced as live data arrives ----------
+// Only real data arrivals refresh the stamp, and a snapshot older than 30 min is ignored, so a dead connection can't keep stale data looking fresh.
+const CACHE_KEY = 'canopy:home', CACHE_MS = 30 * 60e3;
+const cacheGet = () => { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); return c && Date.now() - c.t < CACHE_MS ? c : null; } catch { return null; } };
+let cacheTimer;
+const cacheSave = (data) => { clearTimeout(cacheTimer); cacheTimer = setTimeout(() => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), ...data() })); } catch { /* full or blocked: just no cache */ } }, 1000); };
+const snapshot = () => ({ S, events, forecast, openDoors });
+{ const c = cacheGet(); if (c) { Object.assign(S, c.S); events = c.events || []; forecast = c.forecast || []; openDoors = c.openDoors || []; } } // painted by the render() at the end
 
 // ---------- rendering ----------
 let queued = false;
 function render() {
   if (queued) return;
   queued = true;
-  requestAnimationFrame(() => { queued = false; renderNow(); renderBadges(); renderWeek(); syncScene(); });
+  requestAnimationFrame(() => { queued = false; renderNow(); renderBadges(); renderWeek(); renderDot(); syncScene(); });
 }
 
 const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -333,6 +366,8 @@ function fromNws(w) {
   return out;
 }
 
+addEventListener('canopy-scene', () => document.documentElement.classList.add('scene-on'));
+setTimeout(() => document.documentElement.classList.add('scene-on'), 8000); // never leave the canvas hidden
 addEventListener('canopy-scene', render);
 function syncScene() {
   const w = S[WEATHER];
@@ -365,7 +400,7 @@ function renderBadges() {
   if (st('input_boolean.hot_water_temp_low') === 'on') b.push(pill('warn', 'thermo', `Hot water ${Math.round(st('sensor.hot_water_tank_temperature'))}°`));
   if (st('input_boolean.recycling_week') === 'on') b.push(pill('good', 'recycle', 'Recycling'));
   if (st('cover.garage_door_cover') === 'open') b.push(pill('bad', 'garage', 'Garage open', 'close-garage'));
-  if (st('binary_sensor.basement_entrance') === 'on') b.push(pill('bad', 'door', 'Basement door open'));
+  for (const name of openDoors) b.push(pill('bad', 'door', `${name} open`));
   if (st('input_boolean.system_log_error') === 'on') b.push(pill('bad', 'alert', 'Error logged'));
   $('badges').innerHTML = b.join('');
 }
@@ -377,6 +412,19 @@ $('badges').addEventListener('click', (e) => {
 const parseDate = (s) => (s.length === 10 ? new Date(`${s}T00:00`) : new Date(s));
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const mealsOn = (date) => (attr('sensor.meal_plan', 'mealplan_array') || []).filter((m) => m.date === date && m.title);
+// "Name: lunch" lines in a meal get that child's colour (same palette and order as the School page)
+const KID_COLORS = ['#38bdf8', '#a78bfa', '#fbbf24', '#34d399'];
+function mealHtml(text) {
+  const c = Object.fromEntries((attr('sensor.infinite_campus_students', 'students') || []).map((s, i) => [s.firstname.toLowerCase(), KID_COLORS[i % KID_COLORS.length]]));
+  if (!Object.keys(c).length) return esc(text);
+  // any mention of a child's first name, whatever the case or punctuation: "Violet: pizza", "violet - pizza", "pizza for Violet"
+  const names = new RegExp(`\\b(${Object.keys(c).map((n) => n.replace(/[^a-z0-9]/g, '\\$&')).join('|')})\\b`, 'gi');
+  return esc(text).replace(names, (n) => `<i class="kid" style="color:${c[n.toLowerCase()]}">${n}</i>`);
+}
+function renderDot() { // school nav badge: missing assignments
+  const n = +st('sensor.missing_assignments') || 0, d = document.querySelector('#nav .dot');
+  d.textContent = n || ''; d.hidden = !n;
+}
 const titleOf = (list, type) => list.find((m) => m.entry_type === type)?.title || '';
 const PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
 function renderWeek() {
@@ -397,7 +445,7 @@ function renderWeek() {
         <div class="t">${e.allDay ? 'All day' : fmtTime(e.s)}</div><div class="s">${esc(e.summary)}</div></div>`).join('');
     const more = list.length > EVENTS_PER_DAY ? `<div class="more">+${list.length - EVENTS_PER_DAY} more</div>` : '';
     const date = isoDate(day), dm = mealsOn(date);
-    const meal = (type, name) => { const v = titleOf(dm, type); return `<div class="m"><span>${name}</span><b class="${v ? '' : 'none'}">${v ? esc(v) : '—'}</b></div>`; };
+    const meal = (type, name) => { const v = titleOf(dm, type); return `<div class="m"><span>${name}</span><b class="${v ? '' : 'none'}">${v ? mealHtml(v) : '—'}</b></div>`; };
     return `<div class="cal ${i ? '' : 'today'}">
       <div class="head"><b>${label}</b><span>${day.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>
       ${wx}<div class="line"></div>
@@ -439,6 +487,7 @@ $('week').addEventListener('scroll', () => {
 }, { passive: true });
 
 // ---------- clock ----------
+render(); // cached snapshot, if any
 let lastMinute;
 setInterval(function tick() {
   const n = new Date();

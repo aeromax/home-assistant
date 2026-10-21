@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozyla House</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+
+  /* canopy.html's look, minus the 3D scene: same tokens, same nav */
+  :root { --ink: #f3f1ea; --muted: rgba(243,241,234,.66); --faint: rgba(243,241,234,.42); --accent: #f0cd98; --line: rgba(255,255,255,.1); }
+  html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+    background: radial-gradient(ellipse 1400px 900px at 70% -10%, #1d3a5c 0%, #10213a 45%, #0c1825 100%) #0c1825;
+    font-family: 'Instrument Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  /* sky behind everything (canopy's palette, see paintSky), then a veil so text stays readable in any phase */
+  /* page transitions: fade in on load, fade out just before goView hands the iframe to the next view (html keeps the dark background) */
+  body { animation: pagein .45s ease-out; transition: opacity .22s ease-in; }
+  html.leaving body { opacity: 0; }
+  @keyframes pagein { from { opacity: 0; } }
+  #sky, .veil { position: fixed; inset: 0; pointer-events: none; }
+  .veil { background: linear-gradient(180deg, rgba(6,12,20,.4), rgba(6,12,20,.62)); }
+  .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 40px 40px 0; }
+  button { font-family: inherit; color: inherit; background: none; border: 0; }
+
+  header { padding: 0 0 22px; }
+  h1 { margin: 0; font-size: 50px; font-weight: 400; letter-spacing: -.02em; }
+  #sum:empty { display: none; }
+  #sum { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 26px; }
+  .pill { padding: 10px 20px; border-radius: 999px; font-size: 20px; background: rgba(255,255,255,.1); color: var(--muted); }
+  .pill.warn { background: rgba(240,205,152,.22); color: #f7e2c0; } .pill.bad { background: rgba(255,107,107,.3); color: #ffe0e0; }
+  #rooms { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-content: start; padding-bottom: 20px; }
+  .room { padding: 20px 20px 14px; border-radius: 22px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); }
+  h2 { margin: 0 0 12px 4px; font-size: 20px; font-weight: 600; color: var(--ink); }
+  h2 { display: flex; align-items: center; gap: 10px; }
+  h2 svg { flex: none; width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .dev { width: 100%; min-height: 64px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 8px 14px; margin-bottom: 8px; border-radius: 14px; text-align: left; font-size: 20px; color: var(--muted); background: rgba(255,255,255,.05); }
+  .dev svg { flex: none; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .dev b { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rt { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .dev span { flex: none; font-size: 16px; color: var(--faint); }
+  .dev.open { background: rgba(240,205,152,.2); color: #f7e2c0; } .dev.open span { color: #f0cd98; }
+  .dev.on { background: rgba(255,217,138,.16); color: #ffe7b0; } .dev.on span { color: #ffd98a; }
+  .dev.bad { background: rgba(255,107,107,.3); color: #ffe0e0; } .dev.bad span { color: #ffe0e0; }
+  .dev:not([data-act]) { cursor: default; }
+  .dev.warn { background: rgba(255,169,77,.18); color: #ffd3a1; } .dev.warn span { color: #ffa94d; }
+  .bt { flex: none; display: flex; align-items: center; gap: 6px; font-size: 15px; font-style: normal; color: var(--faint); }
+  .dev .bt svg { width: 34px; height: 20px; stroke-width: 1.6; } .dev > .bt { width: 28px; justify-content: center; }
+  .bt.mid { color: #ffa94d; } .bt.low { color: #ff6b6b; font-weight: 600; }
+  #off { margin: 4px 0 20px 4px; font-size: 16px; color: var(--faint); }
+
+  #nav { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -40px; padding: 18px 40px 30px;
+    background: rgba(6,12,20,.82); border-top: 1px solid rgba(255,255,255,.08); }
+  #nav a { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; color: var(--faint); text-decoration: none; }
+  #nav a[aria-current] { color: var(--accent); }
+  #nav a { position: relative; }
+  #nav .dot { position: absolute; top: -6px; left: calc(50% + 6px); min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 12px;
+    display: grid; place-items: center; background: #ff6b6b; color: #1a0808; font-size: 14px; font-weight: 700; border: 2px solid rgba(6,12,20,.9); }
+  #nav .dot[hidden] { display: none; }
+  #nav svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<div id="sky" aria-hidden="true"></div><div class="veil" aria-hidden="true"></div>
+<main class="ui" id="ui">
+  <header><h1>House</h1></header>
+  <div id="sum"></div>
+  <div id="rooms"></div>
+  <div id="off"></div>
+  <nav id="nav" aria-label="Sections">
+    <a href="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>Home</a>
+    <a href="full-calendar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</a>
+    <a href="house" aria-current="page"><svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>House</a>
+    <a href="school"><span class="dot" hidden></span><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
+    <a href="media"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</a>
+    <a href="log-view"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>Systems</a>
+  </nav>
+</main>
+<script>
+  // same view switching as canopy.html: push the HA parent's history instead of reloading
+  window.goView = (path) => {
+    // fade out first; the safety timer un-fades if the navigation never happens
+    document.documentElement.classList.add('leaving');
+    setTimeout(() => document.documentElement.classList.remove('leaving'), 2000);
+    setTimeout(() => go(path), 230);
+  };
+  const go = (path) => {
+    try {
+      if (parent === window) throw 0;
+      const dash = parent.location.pathname.split('/')[1], url = `/${dash}/${path}`;
+      parent.history.pushState(null, '', url); parent.dispatchEvent(new CustomEvent('location-changed'));
+    } catch { location.href = `/dashboard-cozyla-canopy/${path}`; } // standalone (not in HA's iframe)
+  };
+  document.getElementById('nav').addEventListener('click', (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    if (!a.hasAttribute('aria-current')) goView(a.getAttribute('href'));
+  });
+  const fit = () => { document.getElementById('ui').style.zoom = innerWidth / 1080; };
+  fit();
+  addEventListener('resize', fit);
+</script>
+<script type="module">
+import { getAuth, createConnection, createLongLivedTokenAuth, ERR_HASS_HOST_REQUIRED } from 'https://cdn.jsdelivr.net/npm/home-assistant-js-websocket@9.4.0/+esm';
+
+// ---------- auth + connection (same as canopy.html) ----------
+const devToken = localStorage.getItem('devToken');
+let auth, parentConn = null;
+try { parentConn = window.parent !== window && window.parent.hassConnection; } catch (e) { /* cross-origin parent */ }
+if (parentConn) {
+  ({ auth } = await parentConn);
+} else if (devToken) {
+  auth = createLongLivedTokenAuth(localStorage.getItem('devUrl'), devToken);
+} else {
+  try {
+    auth = await getAuth({
+      hassUrl: location.origin,
+      loadTokens: async () => JSON.parse(localStorage.getItem('hassTokens') || 'null'),
+      saveTokens: (t) => localStorage.setItem('hassTokens', JSON.stringify(t)),
+    });
+  } catch (e) { if (e !== ERR_HASS_HOST_REQUIRED) throw e; }
+  if (location.search.includes('auth_callback')) history.replaceState(null, '', location.pathname);
+}
+// Don't wait for the websocket before painting: calls on `conn` queue until it's up, so the cached snapshot below can render at once
+const connP = createConnection({ auth });
+const lazyConn = new Proxy({}, { get: (_, k) => (...a) => connP.then((c) => c[k](...a)) });
+const conn = lazyConn;
+
+// ---------- sky: the 3D scene's palette as a gradient, blended by the sun's elevation (same keyframes as canopy-scene.js) ----------
+const SKY = { night: ['#02060d', '#08121c', '#1c2027'], dawn: ['#cce0ff', '#f29f63', '#ff8c66'], day: ['#38a5ff', '#94c1d4', '#e9dbc1'],
+  dusk: ['#889fce', '#ffae00', '#e9a573'], evening: ['#00408f', '#ffbe4d', '#f46d25'], storm: ['#857c51', '#5f5b44', '#667482'],
+  overcastDay: ['#b0bfc9', '#c4c9cf', '#ffffff'], overcastNight: ['#162434', '#4a5e6b', '#7f7f7d'], overcastDark: ['#070b10', '#141c22', '#262a2c'] };
+const PHASE_AT = { rising: [[-12, 'night'], [-2, 'dawn'], [9, 'day']], setting: [[-14, 'night'], [-8, 'evening'], [-1, 'dusk'], [9, 'day']] };
+const OVERCAST = ['cloudy', 'fog', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'hail'];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixHex = (a, b, f) => `rgb(${rgb(a).map((c, i) => Math.round(c + (rgb(b)[i] - c) * f)).join()})`;
+function paintSky(sun, wx) {
+  const elev = sun?.elevation;
+  if (elev == null) return; // keep the page's plain background until sun.sun arrives
+  const k = PHASE_AT[sun.rising ? 'rising' : 'setting'];
+  let a = k[0][1], b = a, f = 0;
+  if (elev > k[0][0]) { a = b = 'day'; for (let i = 1; i < k.length; i++) if (elev < k[i][0]) { a = k[i - 1][1]; b = k[i][1]; f = (elev - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); break; } }
+  const look = (ph) => SKY[wx?.startsWith('lightning') ? 'storm' : OVERCAST.includes(wx) ? (ph === 'day' ? 'overcastDay' : ph === 'night' ? 'overcastDark' : 'overcastNight') : ph];
+  const [A, B] = [look(a), look(b)];
+  document.getElementById('sky').style.background = `linear-gradient(180deg, ${mixHex(A[0], B[0], f)} 0%, ${mixHex(A[1], B[1], f)} 55%, ${mixHex(A[2], B[2], f)} 100%)`;
+}
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const local = (s) => new Date(s.length === 10 ? `${s}T00:00` : s);
+// ---------- instant paint: last snapshot from localStorage, replaced as live data arrives ----------
+// Only real data arrivals refresh the stamp, and a snapshot older than 30 min is ignored, so a dead connection can't keep stale data looking fresh.
+const CACHE_KEY = 'canopy:house', CACHE_MS = 30 * 60e3;
+const cacheGet = () => { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); return c && Date.now() - c.t < CACHE_MS ? c : null; } catch { return null; } };
+let cacheTimer;
+const cacheSave = () => { clearTimeout(cacheTimer); cacheTimer = setTimeout(() => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), S, devs })); } catch { /* no cache */ } }, 1000); };
+
+const S = {}; // entity_id -> {s, a}
+let devs = []; // [{id, kind, name, room}] found by discover()
+const hassUrl = auth?.data?.hassUrl || location.origin;
+
+const startsWithWord = (name, area) => name.toLowerCase().startsWith(area.toLowerCase()) && /^\W*$/.test(name.charAt(area.length) || ' ');
+// ---------- find the devices: by class and area, so nothing here is hard-coded to one house ----------
+const OPENING = { window: 'window', door: 'door', garage_door: 'door', opening: 'door' };
+const SAFETY = ['smoke', 'gas', 'carbon_monoxide', 'moisture', 'heat', 'safety'];
+async function discover() {
+  const ws = (type) => conn.sendMessagePromise({ type });
+  const batts = [];
+  const [states, areas, ents, devices] = await Promise.all([ws('get_states'), ws('config/area_registry/list'), ws('config/entity_registry/list'), ws('config/device_registry/list')]);
+  const areaName = new Map(areas.map((a) => [a.area_id, a.name])), deviceArea = new Map(devices.map((d) => [d.id, d.area_id])), deviceName = new Map(devices.map((d) => [d.id, d.name_by_user || d.name])), reg = new Map(ents.map((e) => [e.entity_id, e]));
+  const found = [];
+  // no area set: a name that starts with one ("Living room lights") counts
+  const roomOf = (area, name) => (area && areaName.get(area)) || [...areaName.values()].find((n) => startsWithWord(name, n)) || 'Other';
+  for (const s of states) {
+    const dom = s.entity_id.split('.')[0], dc = s.attributes.device_class, r = reg.get(s.entity_id);
+    const isBatt = dom === 'sensor' && dc === 'battery' && s.attributes.unit_of_measurement === '%' && r?.platform !== 'mobile_app'; // phones and tablets aren't sensors
+    if (r && (r.disabled_by || r.hidden_by || (r.entity_category && !isBatt))) continue; // battery sensors are diagnostic entities
+    if (isBatt) { batts.push({ s, r }); continue; }
+    const kind = dom === 'light' ? 'light' : dom === 'cover' ? 'cover' : dom === 'lock' ? 'lock'
+      : dom === 'binary_sensor' ? (OPENING[dc] || (SAFETY.includes(dc) && 'safety')) : null;
+    if (!kind) continue;
+    const name = s.attributes.friendly_name || s.entity_id;
+    if (kind === 'light' && (r?.platform === 'browser_mod' || /segment|\bscreen\b|\bled\b/i.test(name))) continue; // device screens, status LEDs, strip segments
+    found.push({ id: s.entity_id, kind, name, room: roomOf(r?.area_id ?? deviceArea.get(r?.device_id), name), dv: r?.device_id });
+    S[s.entity_id] = { s: s.state, a: s.attributes };
+  }
+  // a battery belongs to the device row it shares a device with; otherwise (keypads, range extenders) it gets a row of its own
+  for (const { s, r } of batts) {
+    S[s.entity_id] = { s: s.state, a: s.attributes };
+    const owner = r.device_id && found.find((d) => d.dv === r.device_id && d.kind !== 'battery');
+    if (owner) { owner.batt = s.entity_id; continue; }
+    const name = deviceName.get(r.device_id) || (s.attributes.friendly_name || s.entity_id).replace(/\s*battery$/i, '');
+    found.push({ id: s.entity_id, kind: 'battery', name, room: roomOf(r.area_id ?? deviceArea.get(r.device_id), name), dv: r.device_id, batt: s.entity_id });
+  }
+  devs = found;
+  render(); cacheSave();
+  conn.subscribeMessage((m) => {
+    for (const [id, e] of Object.entries(m.a || {})) S[id] = { s: e.s, a: e.a };
+    for (const [id, e] of Object.entries(m.c || {})) { const p = e['+'] || {}; S[id] = { s: p.s ?? S[id]?.s, a: { ...S[id]?.a, ...p.a } }; }
+    render(); cacheSave();
+  }, { type: 'subscribe_entities', entity_ids: [...new Set([...found.flatMap((d) => [d.id, d.batt]).filter(Boolean), 'sun.sun', 'weather.forecast_home'])] });
+}
+
+// ---------- rendering ----------
+const ICON = {
+  window: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M4 12h16"/>',
+  door: '<rect x="6" y="2.5" width="12" height="19" rx="1.5"/><circle cx="15" cy="12.5" r=".8"/>',
+  cover: '<path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-7h10v7M7 17.5h10"/>',
+  light: '<path d="M9 18h6M10 21.5h4M12 2.5a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.6c0-.8.4-1.5 1-2A6 6 0 0 0 12 2.5Z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  battery: '<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/>',
+  safety: '<path d="M12 3 4 6v6c0 4.5 3.2 8 8 9 4.8-1 8-4.5 8-9V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+};
+// room icon by keyword in the area name; unmatched rooms get a plain house
+const ROOM_ICON = [
+  [/kitchen|dining/, '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3 4-3 8h3"/>'],
+  [/bed|nursery|guest/, '<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11.5" r="1.8"/>'],
+  [/bath|toilet|laundry/, '<path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5ZM6 12V6a2 2 0 0 1 4 0M7 20l-1 2M17 20l1 2"/>'],
+  [/living|family|lounge|den|great/, '<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3ZM6 18v2M18 18v2"/>'],
+  [/garage/, '<path d="M3 21V9l9-6 9 6v12M7 21v-8h10v8M7 15.5h10"/>'],
+  [/office|study|play|game|media|theat/, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
+  [/porch|entry|foyer|hall|mud|front|back|patio|yard|garden|deck/, '<rect x="6" y="2.5" width="12" height="19" rx="1.5"/><circle cx="15" cy="12.5" r=".8"/>'],
+  [/basement|attic|closet|storage|utility/, '<path d="M3 8l9-5 9 5v12H3ZM3 8h18M9 13h6"/>'],
+];
+const roomIcon = (n) => ROOM_ICON.find(([re]) => re.test(n.toLowerCase()))?.[1] || '<path d="M3 10.5 12 3l9 7.5M5 9v12h14V9"/>';
+// "Kitchen Left Window" in Kitchen → "Left Window" (whole words only; covers keep their full name, "Garage Door" beats "Door")
+const label = (d) => { const l = d.kind !== 'cover' && startsWithWord(d.name, d.room) ? d.name.slice(d.room.length).trim() : d.name; return (l || d.name).replace(/^./, (c) => c.toUpperCase()); };
+// Battery colours: red when it needs changing, orange when it's getting low
+const LOW = 20, MID = 50;
+const level = (id) => { const v = parseFloat(S[id]?.s); return Number.isNaN(v) ? null : v; };
+const battCls = (v) => (v <= LOW ? 'low' : v <= MID ? 'mid' : '');
+const battSvg = (v) => `<svg viewBox="0 0 28 16"><rect x="1" y="1.5" width="22" height="13" rx="3"/><path d="M26 6v4"/><rect x="3.5" y="4" width="${Math.max(1, 17 * Math.min(v, 100) / 100)}" height="8" rx="1" fill="currentColor" stroke="none"/></svg>`;
+// what a device row shows: [css class, state text, tap action]
+function look(d, st) {
+  const on = st.s;
+  if (d.kind === 'window' || d.kind === 'door') return on === 'on' ? ['open', 'Open'] : ['', 'Closed'];
+  if (d.kind === 'cover') return on === 'closed' ? ['', 'Closed'] : ['open', on === 'open' ? 'Open' : on[0].toUpperCase() + on.slice(1), 'close_cover'];
+  if (d.kind === 'lock') return on === 'locked' ? ['', 'Locked'] : ['open', on[0].toUpperCase() + on.slice(1)];
+  if (d.kind === 'safety') return on === 'on' ? ['bad', 'ALERT'] : ['', 'Clear'];
+  if (d.kind === 'battery') { const v = level(d.id); return [v <= LOW ? 'bad' : v <= MID ? 'warn' : '', `${Math.round(v)}%`]; }
+  const pct = st.a?.brightness != null ? ` ${Math.round(st.a.brightness / 2.55)}%` : '';
+  return on === 'on' ? ['on', `On${pct}`, 'toggle'] : ['', 'Off', 'toggle'];
+}
+function render() {
+  paintSky(S['sun.sun']?.a, S['weather.forecast_home']?.s);
+  const live = devs.filter((d) => S[d.id] && !['unavailable', 'unknown'].includes(S[d.id].s)), offline = devs.length - live.length;
+  const rooms = new Map();
+  for (const d of live) { (rooms.get(d.room) || rooms.set(d.room, []).get(d.room)).push(d); }
+  const names = [...rooms.keys()].sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
+
+  // summary pills
+  const n = (kind, test) => live.filter((d) => d.kind === kind && test(S[d.id].s)).length, all = (kind) => live.filter((d) => d.kind === kind).length;
+  const win = n('window', (s) => s === 'on'), door = n('door', (s) => s === 'on'), cov = n('cover', (s) => s !== 'closed'), lights = n('light', (s) => s === 'on'), alarm = n('safety', (s) => s === 'on');
+  const pills = [
+    win && ['warn', `${win} window${win > 1 ? 's' : ''} open`],
+    door && ['warn', `${door} door${door > 1 ? 's' : ''} open`],
+    cov && ['warn', 'Garage open'],
+    lights && ['', `${lights} light${lights > 1 ? 's' : ''} on`],
+    alarm && ['bad', 'Smoke / CO alert'],
+  ].filter(Boolean); // only what needs attention: nothing shows for closed, off or clear
+  const bats = live.map((d) => ({ name: d.name, v: d.batt ? level(d.batt) : null })).filter((b) => b.v != null);
+  const low = bats.filter((b) => b.v <= LOW), mid = bats.filter((b) => b.v > LOW && b.v <= MID), pl = (n) => (n > 1 ? 'ies' : 'y');
+  if (low.length) pills.push(['bad', `${low.length} batter${pl(low.length)} need${low.length > 1 ? '' : 's'} changing`]);
+  if (mid.length) pills.push(['warn', `${mid.length} batter${pl(mid.length)} getting low`]);
+  $('sum').innerHTML = pills.map(([c, t]) => `<span class="pill ${c}">${esc(t)}</span>`).join('');
+
+  $('rooms').innerHTML = names.map((r) => `<section class="room"><h2><svg viewBox="0 0 24 24">${roomIcon(r)}</svg>${esc(r)}</h2>${rooms.get(r).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.name.localeCompare(b.name)).map((d) => {
+    const [cls, text, act] = look(d, S[d.id]);
+    const bv = d.kind !== 'battery' && d.batt ? level(d.batt) : null;
+    return `<button class="dev ${cls}" ${act ? `data-act="${act}" data-id="${esc(d.id)}"` : ''}>${d.kind === 'battery' ? `<i class="bt ${battCls(level(d.id))}">${battSvg(level(d.id))}</i>` : `<svg viewBox="0 0 24 24">${ICON[d.kind]}</svg>`}<b>${esc(label(d))}</b><span class="rt"><span>${esc(text)}</span>${bv == null ? '' : `<i class="bt ${battCls(bv)}">${battSvg(bv)}${Math.round(bv)}%</i>`}</span></button>`;
+  }).join('')}</section>`).join('');
+  $('off').textContent = offline ? `${offline} device${offline > 1 ? 's' : ''} offline` : '';
+}
+const ORDER = ['door', 'window', 'cover', 'lock', 'light', 'safety', 'battery'];
+
+// tap a light to toggle it, an open garage door to close it (never open one from here)
+$('rooms').addEventListener('click', (e) => {
+  const b = e.target.closest('.dev[data-act]');
+  if (!b) return;
+  const id = b.dataset.id;
+  conn.sendMessagePromise({ type: 'call_service', domain: id.split('.')[0], service: b.dataset.act, target: { entity_id: id } }).catch(() => {});
+});
+
+{ const c = cacheGet(); if (c) { Object.assign(S, c.S); devs = c.devs || []; } }
+render();
+discover().catch(() => { /* keep the cached view */ });
+setInterval(render, 60e3); // sky follows the sun between pushes
+</script>
+</body>
+</html>

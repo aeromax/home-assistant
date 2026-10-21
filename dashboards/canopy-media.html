@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozyla Media</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+
+  /* canopy.html's look, minus the 3D scene: same tokens, same nav */
+  :root { --ink: #f3f1ea; --muted: rgba(243,241,234,.66); --faint: rgba(243,241,234,.42); --accent: #f0cd98; --line: rgba(255,255,255,.1); }
+  html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+    background: radial-gradient(ellipse 1400px 900px at 70% -10%, #1d3a5c 0%, #10213a 45%, #0c1825 100%) #0c1825;
+    font-family: 'Instrument Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  /* sky behind everything (canopy's palette, see paintSky), then a veil so text stays readable in any phase */
+  /* page transitions: fade in on load, fade out just before goView hands the iframe to the next view (html keeps the dark background) */
+  body { animation: pagein .45s ease-out; transition: opacity .22s ease-in; }
+  html.leaving body { opacity: 0; }
+  @keyframes pagein { from { opacity: 0; } }
+  #sky, .veil { position: fixed; inset: 0; pointer-events: none; }
+  .veil { background: linear-gradient(180deg, rgba(6,12,20,.4), rgba(6,12,20,.62)); }
+  .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 40px 40px 0; }
+  button { font-family: inherit; color: inherit; background: none; border: 0; }
+
+  header { padding: 0 0 22px; }
+  h1 { margin: 0; font-size: 50px; font-weight: 400; letter-spacing: -.02em; }
+  .pill.on { background: rgba(240,205,152,.22); color: #f7e2c0; }
+  #sum { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 22px; } #sum:empty { display: none; }
+  .pill { padding: 10px 20px; border-radius: 999px; font-size: 20px; background: rgba(255,255,255,.1); color: var(--muted); }
+  #main { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 20px; }
+  .card { border-radius: 22px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); }
+  h2 { margin: 0 0 12px 4px; font-size: 20px; font-weight: 600; }
+  svg.i { flex: none; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  /* players */
+  #players { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
+  .pl { display: flex; align-items: center; gap: 14px; padding: 12px; text-align: left; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid transparent; }
+  .pl.sel { background: rgba(240,205,152,.16); border-color: rgba(240,205,152,.5); }
+  .pl .art { flex: none; width: 76px; height: 76px; border-radius: 12px; background: rgba(255,255,255,.08) center/cover; display: grid; place-items: center; color: var(--faint); }
+  .pl .tx { flex: 1; min-width: 0; } .pl b { display: block; font-size: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl span { display: block; margin-top: 3px; font-size: 16px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl.playing b { color: #ffe7b0; } .pl.playing span { color: #f0cd98; }
+  /* now playing */
+  #np { display: flex; gap: 28px; padding: 24px; margin-bottom: 22px; }
+  #np .big { flex: none; width: 300px; height: 300px; border-radius: 18px; background: rgba(255,255,255,.08) center/cover; display: grid; place-items: center; color: var(--faint); }
+  #np .big svg { width: 90px; height: 90px; }
+  #np .ctl { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+  #np .where { font-size: 15px; letter-spacing: .2em; text-transform: uppercase; color: var(--faint); }
+  #np .ti { font-size: 34px; line-height: 1.2; font-weight: 500; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  #np .ar { font-size: 22px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); } .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+  .tm { display: flex; justify-content: space-between; margin-top: 6px; font-size: 15px; color: var(--faint); }
+  .tr { display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .tr button, .vol button { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); }
+  .tr button.main { width: 84px; height: 84px; background: rgba(240,205,152,.22); color: #f7e2c0; } .tr button.main svg { width: 38px; height: 38px; }
+  .tr button.on { color: var(--accent); background: rgba(240,205,152,.16); } .tr button[disabled] { opacity: .3; }
+  .vol { display: flex; align-items: center; gap: 14px; } .vol button { width: 52px; height: 52px; }
+  input[type=range] { flex: 1; height: 40px; accent-color: var(--accent); }
+  /* play through */
+  #thru { padding: 18px 18px 8px; margin-bottom: 22px; } #thru:empty { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .chip { padding: 12px 22px; border-radius: 999px; font-size: 20px; background: rgba(255,255,255,.08); color: var(--muted); }
+  .chip.on { background: rgba(240,205,152,.22); color: #f7e2c0; } .chip small { font-size: 15px; color: var(--faint); }
+  /* browse */
+  #browse { padding: 18px; }
+  .tabs { display: flex; gap: 10px; margin-bottom: 16px; }
+  .tabs button { padding: 10px 24px; border-radius: 999px; font-size: 20px; color: var(--muted); background: rgba(255,255,255,.06); } .tabs button.on { color: #1a1408; background: var(--accent); font-weight: 600; }
+  #q { width: 100%; box-sizing: border-box; height: 58px; padding: 0 20px; margin-bottom: 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--ink); font: inherit; font-size: 22px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .tile { text-align: left; } .tile .im { aspect-ratio: 1; border-radius: 14px; background: rgba(255,255,255,.08) center/cover; display: grid; place-items: center; color: var(--faint); }
+  .tile b { display: block; margin-top: 8px; font-size: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row { width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px; margin-bottom: 6px; border-radius: 12px; text-align: left; background: rgba(255,255,255,.04); }
+  .row .im { flex: none; width: 56px; height: 56px; border-radius: 8px; background: rgba(255,255,255,.08) center/cover; display: grid; place-items: center; color: var(--faint); } .row .im svg { width: 26px; height: 26px; }
+  .row b { display: block; font-size: 20px; font-weight: 500; } .row span { font-size: 15px; color: var(--faint); } .row div { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .empty { padding: 20px 4px; font-size: 18px; color: var(--faint); }
+  #toast { position: fixed; left: 40px; right: 40px; bottom: 150px; padding: 18px 24px; border-radius: 16px; font-size: 20px; background: rgba(255,107,107,.92); color: #2a0a0a; } #toast[hidden] { display: none; }
+  #off { margin: 4px 0 20px 4px; font-size: 16px; color: var(--faint); }
+
+  #nav { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -40px; padding: 18px 40px 30px;
+    background: rgba(6,12,20,.82); border-top: 1px solid rgba(255,255,255,.08); }
+  #nav a { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; color: var(--faint); text-decoration: none; }
+  #nav a[aria-current] { color: var(--accent); }
+  #nav a { position: relative; }
+  #nav .dot { position: absolute; top: -6px; left: calc(50% + 6px); min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 12px;
+    display: grid; place-items: center; background: #ff6b6b; color: #1a0808; font-size: 14px; font-weight: 700; border: 2px solid rgba(6,12,20,.9); }
+  #nav .dot[hidden] { display: none; }
+  #nav svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<div id="sky" aria-hidden="true"></div><div class="veil" aria-hidden="true"></div>
+<main class="ui" id="ui">
+  <header><h1>Media</h1></header>
+  <div id="sum"></div>
+  <div id="main">
+    <div id="players"></div>
+    <section id="np" class="card" hidden>
+      <div class="big" id="big"></div>
+      <div class="ctl">
+        <div class="where" id="where"></div><div class="ti" id="ti"></div><div class="ar" id="ar"></div>
+        <div id="prog"><div class="bar"><i id="fill"></i></div><div class="tm"><span id="t0"></span><span id="t1"></span></div></div>
+        <div class="tr" id="tr"></div>
+        <div class="vol"><button id="mute" aria-label="Mute"></button><input id="vol" type="range" min="0" max="100"></div>
+      </div>
+    </section>
+    <section id="thru" class="card"></section>
+    <section id="browse" class="card"></section>
+  </div>
+  <div id="off"></div>
+  <div id="toast" role="alert" hidden></div>
+  <nav id="nav" aria-label="Sections">
+    <a href="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>Home</a>
+    <a href="full-calendar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</a>
+    <a href="house" ><svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>House</a>
+    <a href="school"><span class="dot" hidden></span><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
+    <a href="media" aria-current="page"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</a>
+    <a href="log-view"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>Systems</a>
+  </nav>
+</main>
+<script>
+  // same view switching as canopy.html: push the HA parent's history instead of reloading
+  window.goView = (path) => {
+    // fade out first; the safety timer un-fades if the navigation never happens
+    document.documentElement.classList.add('leaving');
+    setTimeout(() => document.documentElement.classList.remove('leaving'), 2000);
+    setTimeout(() => go(path), 230);
+  };
+  const go = (path) => {
+    try {
+      if (parent === window) throw 0;
+      const dash = parent.location.pathname.split('/')[1], url = `/${dash}/${path}`;
+      parent.history.pushState(null, '', url); parent.dispatchEvent(new CustomEvent('location-changed'));
+    } catch { location.href = `/dashboard-cozyla-canopy/${path}`; } // standalone (not in HA's iframe)
+  };
+  document.getElementById('nav').addEventListener('click', (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    if (!a.hasAttribute('aria-current')) goView(a.getAttribute('href'));
+  });
+  const fit = () => { document.getElementById('ui').style.zoom = innerWidth / 1080; };
+  fit();
+  addEventListener('resize', fit);
+</script>
+<script type="module">
+import { getAuth, createConnection, createLongLivedTokenAuth, ERR_HASS_HOST_REQUIRED } from 'https://cdn.jsdelivr.net/npm/home-assistant-js-websocket@9.4.0/+esm';
+
+// ---------- auth + connection (same as canopy.html) ----------
+const devToken = localStorage.getItem('devToken');
+let auth, parentConn = null;
+try { parentConn = window.parent !== window && window.parent.hassConnection; } catch (e) { /* cross-origin parent */ }
+if (parentConn) {
+  ({ auth } = await parentConn);
+} else if (devToken) {
+  auth = createLongLivedTokenAuth(localStorage.getItem('devUrl'), devToken);
+} else {
+  try {
+    auth = await getAuth({
+      hassUrl: location.origin,
+      loadTokens: async () => JSON.parse(localStorage.getItem('hassTokens') || 'null'),
+      saveTokens: (t) => localStorage.setItem('hassTokens', JSON.stringify(t)),
+    });
+  } catch (e) { if (e !== ERR_HASS_HOST_REQUIRED) throw e; }
+  if (location.search.includes('auth_callback')) history.replaceState(null, '', location.pathname);
+}
+// Don't wait for the websocket before painting: calls on `conn` queue until it's up, so the cached snapshot below can render at once
+const connP = createConnection({ auth });
+const lazyConn = new Proxy({}, { get: (_, k) => (...a) => connP.then((c) => c[k](...a)) });
+const conn = lazyConn;
+
+// ---------- sky: the 3D scene's palette as a gradient, blended by the sun's elevation (same keyframes as canopy-scene.js) ----------
+const SKY = { night: ['#02060d', '#08121c', '#1c2027'], dawn: ['#cce0ff', '#f29f63', '#ff8c66'], day: ['#38a5ff', '#94c1d4', '#e9dbc1'],
+  dusk: ['#889fce', '#ffae00', '#e9a573'], evening: ['#00408f', '#ffbe4d', '#f46d25'], storm: ['#857c51', '#5f5b44', '#667482'],
+  overcastDay: ['#b0bfc9', '#c4c9cf', '#ffffff'], overcastNight: ['#162434', '#4a5e6b', '#7f7f7d'], overcastDark: ['#070b10', '#141c22', '#262a2c'] };
+const PHASE_AT = { rising: [[-12, 'night'], [-2, 'dawn'], [9, 'day']], setting: [[-14, 'night'], [-8, 'evening'], [-1, 'dusk'], [9, 'day']] };
+const OVERCAST = ['cloudy', 'fog', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'hail'];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixHex = (a, b, f) => `rgb(${rgb(a).map((c, i) => Math.round(c + (rgb(b)[i] - c) * f)).join()})`;
+function paintSky(sun, wx) {
+  const elev = sun?.elevation;
+  if (elev == null) return; // keep the page's plain background until sun.sun arrives
+  const k = PHASE_AT[sun.rising ? 'rising' : 'setting'];
+  let a = k[0][1], b = a, f = 0;
+  if (elev > k[0][0]) { a = b = 'day'; for (let i = 1; i < k.length; i++) if (elev < k[i][0]) { a = k[i - 1][1]; b = k[i][1]; f = (elev - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); break; } }
+  const look = (ph) => SKY[wx?.startsWith('lightning') ? 'storm' : OVERCAST.includes(wx) ? (ph === 'day' ? 'overcastDay' : ph === 'night' ? 'overcastDark' : 'overcastNight') : ph];
+  const [A, B] = [look(a), look(b)];
+  document.getElementById('sky').style.background = `linear-gradient(180deg, ${mixHex(A[0], B[0], f)} 0%, ${mixHex(A[1], B[1], f)} 55%, ${mixHex(A[2], B[2], f)} 100%)`;
+}
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const local = (s) => new Date(s.length === 10 ? `${s}T00:00` : s);
+// ---------- players: Music Assistant ones, plus Echos (Alexa Media Player). Dupes of the same speaker (HEOS, Alexa copy of the Denon) are dropped ----------
+const S = {}; // entity_id -> {s, a}
+let ids = [], mass = '';
+const hassUrl = auth?.data?.hassUrl || location.origin;
+const IC = {
+  play: '<path d="M7 4v16l13-8Z" fill="currentColor"/>', pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/>',
+  next: '<path d="M5 4v16l10-8ZM18 4v16" />', prev: '<path d="M19 4v16L9 12ZM6 4v16" />',
+  shuf: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>', rep: '<path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',
+  vol: '<path d="M11 5 6 9H2v6h4l5 4ZM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>', mute: '<path d="M11 5 6 9H2v6h4l5 4ZM22 9l-6 6M16 9l6 6"/>',
+  spk: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><circle cx="12" cy="14.5" r="3.5"/><circle cx="12" cy="7" r="1"/>', note: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+};
+const svg = (k, c = 'i') => `<svg class="${c}" viewBox="0 0 24 24">${IC[k]}</svg>`;
+let players = []; // [{id, name, mass}]
+async function discover() {
+  const ws = (type) => conn.sendMessagePromise({ type });
+  const [states, ents, entries] = await Promise.all([ws('get_states'), ws('config/entity_registry/list'), ws('config_entries/get')]);
+  mass = entries.find((e) => e.domain === 'music_assistant' && e.state === 'loaded')?.entry_id || '';
+  const reg = new Map(ents.map((e) => [e.entity_id, e]));
+  const list = states.filter((s) => s.entity_id.startsWith('media_player.')).map((s) => ({ s, r: reg.get(s.entity_id) }))
+    .filter(({ s, r }) => !(r && (r.disabled_by || r.hidden_by)) && ((s.attributes.mass_player_type != null) || r?.platform === 'alexa_media'));
+  const massNames = new Set(list.filter(({ s }) => s.attributes.mass_player_type != null).map(({ s }) => (s.attributes.friendly_name || '').toLowerCase()));
+  players = list.filter(({ s }) => s.attributes.mass_player_type != null || (!/this device|myhyundai/i.test(s.attributes.friendly_name || '') && !massNames.has((s.attributes.friendly_name || '').toLowerCase())))
+    .map(({ s }) => ({ id: s.entity_id, name: s.attributes.friendly_name || s.entity_id, mass: s.attributes.mass_player_type != null }));
+  for (const { s } of list) S[s.entity_id] = { s: s.state, a: s.attributes };
+  ids = players.map((p) => p.id);
+  render(); loadPlaylists();
+  conn.subscribeMessage((m) => {
+    for (const [id, e] of Object.entries(m.a || {})) S[id] = { s: e.s, a: e.a };
+    for (const [id, e] of Object.entries(m.c || {})) { const p = e['+'] || {}; S[id] = { s: p.s ?? S[id]?.s, a: { ...S[id]?.a, ...p.a } }; }
+    render();
+  }, { type: 'subscribe_entities', entity_ids: [...ids, 'sun.sun', 'weather.forecast_home'] });
+}
+
+// ---------- state ----------
+const gone = (id) => !S[id] || ['unavailable', 'unknown'].includes(S[id].s);
+const live = () => players.filter((p) => !gone(p.id));
+const playing = (id) => S[id]?.s === 'playing';
+let sel = (() => { try { return localStorage.getItem('canopy:media:sel'); } catch { return null; } })();
+const cur = () => { const l = live(); return l.find((p) => p.id === sel) || l.find((p) => playing(p.id)) || l[0]; };
+const art = (id) => { const u = S[id]?.a?.entity_picture; return u ? (u.startsWith('http') ? u : hassUrl + u) : ''; };
+// Music Assistant serves art over plain http; an https page can't load it, so those tiles fall back to the icon
+const okImg = (u) => u && !(u.startsWith('http:') && location.protocol === 'https:');
+const bg = (u) => (okImg(u) ? `style="background-image:url('${esc(u)}')"` : '');
+const sub = (id) => { const a = S[id]?.a || {}, s = S[id].s; return playing(id) || s === 'paused' ? [a.media_title, a.media_artist].filter(Boolean).join(' · ') || (s === 'paused' ? 'Paused' : 'Playing') : s === 'off' ? 'Off' : 'Idle'; };
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const pos = (a, st) => (a.media_position == null ? 0 : a.media_position + (st === 'playing' && a.media_position_updated_at ? (Date.now() - Date.parse(a.media_position_updated_at)) / 1000 : 0));
+
+// ---------- rendering ----------
+let tab = 'playlists', playlists = null, results = null;
+function render() {
+  paintSky(S['sun.sun']?.a, S['weather.forecast_home']?.s);
+  const l = live(), c = cur(), n = l.filter((p) => playing(p.id)).length;
+  $('sum').innerHTML = n ? `<span class="pill on">${n} playing</span>` : '';
+  $('players').innerHTML = l.map((p) => `<button class="pl card ${p.id === c?.id ? 'sel' : ''} ${playing(p.id) ? 'playing' : ''}" data-sel="${esc(p.id)}"><div class="art" ${bg(art(p.id))}>${art(p.id) ? '' : svg('spk')}</div><div class="tx"><b>${esc(p.name)}</b><span>${esc(sub(p.id))}</span></div></button>`).join('');
+  $('off').textContent = players.length - l.length ? `${players.length - l.length} player${players.length - l.length > 1 ? 's' : ''} offline` : '';
+  if (!c) { $('np').hidden = $('thru').hidden = true; } else { $('np').hidden = false; npPaint(c); thru(c); }
+  if (!$('browse').dataset.done) browse();
+}
+function npPaint(p) {
+  const { s, a } = S[p.id], on = s === 'playing', act = s === 'playing' || s === 'paused';
+  $('big').innerHTML = art(p.id) ? '' : svg('note');
+  $('big').style.backgroundImage = art(p.id) ? `url('${art(p.id)}')` : '';
+  $('where').textContent = p.name;
+  $('ti').textContent = act ? a.media_title || (on ? 'Playing' : 'Paused') : s === 'off' ? 'Off' : 'Nothing playing';
+  $('ar').textContent = act ? [a.media_artist, a.media_album_name].filter(Boolean).join(' · ') : 'Pick something below';
+  $('tr').innerHTML = `<button data-act="shuffle_set" class="${a.shuffle ? 'on' : ''}" aria-label="Shuffle">${svg('shuf')}</button><button data-act="media_previous_track" aria-label="Previous">${svg('prev')}</button>`
+    + `<button class="main" data-act="media_play_pause" aria-label="Play or pause">${svg(on ? 'pause' : 'play')}</button><button data-act="media_next_track" aria-label="Next">${svg('next')}</button>`
+    + `<button data-act="repeat_set" class="${a.repeat && a.repeat !== 'off' ? 'on' : ''}" aria-label="Repeat">${svg('rep')}</button>`;
+  $('mute').innerHTML = svg(a.is_volume_muted ? 'mute' : 'vol');
+  if (document.activeElement !== $('vol')) $('vol').value = Math.round((a.volume_level ?? 0) * 100);
+  $('vol').disabled = a.volume_level == null;
+  tick();
+}
+function tick() { // progress bar, advanced locally between pushes
+  const p = cur(); if (!p || gone(p.id)) return;
+  const a = S[p.id].a, d = a.media_duration, x = pos(a, S[p.id].s);
+  $('prog').hidden = !d;
+  if (d) { $('fill').style.width = `${Math.min(100, (x / d) * 100)}%`; $('t0').textContent = mmss(Math.min(x, d)); $('t1').textContent = mmss(d); }
+}
+// "play through": any Music Assistant speaker can join the selected one's group
+function thru(c) {
+  if (!c.mass) { $('thru').innerHTML = ''; return; }
+  const grp = new Set([c.id, ...(S[c.id].a.group_members || [])]);
+  $('thru').innerHTML = `<h2>Play through</h2><div class="chips">${live().filter((p) => p.mass).map((p) => `<button class="chip ${grp.has(p.id) ? 'on' : ''}" data-grp="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>`;
+}
+
+// ---------- browse: playlists + search ----------
+const call = (domain, service, service_data, response) => conn.sendMessagePromise({ type: 'call_service', domain, service, service_data, return_response: !!response });
+async function loadPlaylists() {
+  if (!mass) { playlists = []; return browse(); }
+  try { playlists = (await call('music_assistant', 'get_library', { config_entry_id: mass, media_type: 'playlist', limit: 60, order_by: 'name' }, true)).response.items; } catch { playlists = []; }
+  $('browse').dataset.done = ''; browse();
+}
+function browse() {
+  $('browse').dataset.done = '1';
+  const img = (m) => bg(m.image);
+  const tile = (m) => `<button class="tile" data-play="${esc(m.uri)}" data-type="${esc(m.media_type)}" data-name="${esc(m.name)}"><div class="im" ${img(m)}>${okImg(m.image) ? '' : svg('note')}</div><b>${esc(m.name)}</b></button>`;
+  const row = (m) => `<button class="row" data-play="${esc(m.uri)}" data-type="${esc(m.media_type)}" data-name="${esc(m.name)}"><div class="im" ${img(m)}>${okImg(m.image) ? '' : svg('note')}</div><div><b>${esc(m.name)}</b><span>${esc([m.media_type, ...(m.artists || [])].join(' · '))}</span></div></button>`;
+  const tabs = `<div class="tabs"><button data-tab="playlists" class="${tab === 'playlists' ? 'on' : ''}">Playlists</button><button data-tab="search" class="${tab === 'search' ? 'on' : ''}">Search</button></div>`;
+  let body;
+  if (tab === 'playlists') body = playlists == null ? '<div class="empty">Loading…</div>' : playlists.length ? `<div class="grid">${playlists.map(tile).join('')}</div>` : '<div class="empty">No playlists in Music Assistant yet</div>';
+  else body = `<input id="q" type="search" placeholder="Search songs, albums, artists, playlists" value="${esc($('q')?.value || '')}">${results == null ? '' : results.length ? results.map(row).join('') : '<div class="empty">Nothing found</div>'}`;
+  $('browse').innerHTML = tabs + body;
+  if (tab === 'search' && !results) $('q').focus();
+}
+let qTimer;
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'q') return;
+  clearTimeout(qTimer);
+  const v = e.target.value.trim();
+  qTimer = setTimeout(async () => {
+    if (v.length < 2) { results = null; return; }
+    try {
+      const r = (await call('music_assistant', 'search', { config_entry_id: mass, name: v, limit: 5, media_type: ['track', 'album', 'artist', 'playlist'] }, true)).response;
+      results = ['playlists', 'albums', 'artists', 'tracks'].flatMap((k) => r[k] || []);
+    } catch { results = []; }
+    const q = $('q'), pos0 = q.selectionStart; $('browse').dataset.done = ''; browse(); $('q').focus(); $('q').setSelectionRange(pos0, pos0);
+  }, 400);
+});
+
+// What to say to Alexa. Playlists need "the/my ... playlist" or Alexa searches for a song with that name instead.
+// ponytail: library:// (the user's own lists) = "my", everything else = "the"; wrong for a Spotify-owned list saved to the library
+const alexaSay = (uri, type, name) => ({ playlist: `play ${uri.startsWith('library://') ? 'my' : 'the'} ${name} playlist on Spotify`, album: `play the album ${name} on Spotify` }[type] || `play ${name} on Spotify`);
+// ---------- actions ----------
+// failures show up on screen (they used to vanish silently, so a dead speaker just looked like a dead page)
+let toastTimer;
+const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000); };
+const svc = (domain, service, data) => call(domain, service, data).catch((e) => toast(`${cur()?.name || 'Player'}: ${e?.message || 'command failed'}`));
+document.addEventListener('click', (e) => {
+  const t = (sel) => e.target.closest(sel);
+  const p = cur();
+  let b;
+  if ((b = t('[data-sel]'))) { sel = b.dataset.sel; try { localStorage.setItem('canopy:media:sel', sel); } catch { /* no memory */ } render(); }
+  else if ((b = t('[data-tab]'))) { tab = b.dataset.tab; $('browse').dataset.done = ''; browse(); }
+  else if ((b = t('[data-act]')) && p) {
+    const a = S[p.id].a, d = { entity_id: p.id };
+    if (b.dataset.act === 'shuffle_set') d.shuffle = !a.shuffle;
+    if (b.dataset.act === 'repeat_set') d.repeat = a.repeat === 'off' || !a.repeat ? 'all' : 'off';
+    svc('media_player', b.dataset.act, d);
+  } else if (t('#mute') && p) svc('media_player', 'volume_mute', { entity_id: p.id, is_volume_muted: !S[p.id].a.is_volume_muted });
+  else if ((b = t('[data-grp]')) && p) {
+    const id = b.dataset.grp;
+    if (id === p.id) return;
+    (S[p.id].a.group_members || []).includes(id) ? svc('media_player', 'unjoin', { entity_id: id }) : svc('media_player', 'join', { entity_id: p.id, group_members: [id] });
+  } else if ((b = t('[data-play]')) && p) {
+    const { play, type, name } = b.dataset;
+    // Echos can't take a Music Assistant stream: ask Alexa for it by name (Spotify) instead
+    if (p.mass) svc('music_assistant', 'play_media', { entity_id: p.id, media_id: play, media_type: type, enqueue: 'replace' });
+    else svc('media_player', 'play_media', { entity_id: p.id, media_content_type: 'custom', media_content_id: alexaSay(play, type, name) });
+  }
+});
+document.addEventListener('change', (e) => { // volume on release, not on every drag tick
+  const p = cur();
+  if (e.target.id === 'vol' && p) svc('media_player', 'volume_set', { entity_id: p.id, volume_level: e.target.value / 100 });
+});
+
+render();
+discover().catch(() => {});
+setInterval(tick, 1000);
+setInterval(() => paintSky(S['sun.sun']?.a, S['weather.forecast_home']?.s), 60e3);
+</script>
+</body>
+</html>

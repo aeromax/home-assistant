@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozyla School</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+
+  /* canopy.html's look, minus the 3D scene: same tokens, same nav */
+  :root { --ink: #f3f1ea; --muted: rgba(243,241,234,.66); --faint: rgba(243,241,234,.42); --accent: #f0cd98; --line: rgba(255,255,255,.1); }
+  html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+    background: radial-gradient(ellipse 1400px 900px at 70% -10%, #1d3a5c 0%, #10213a 45%, #0c1825 100%) #0c1825;
+    font-family: 'Instrument Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  /* sky behind everything (canopy's palette, see paintSky), then a veil so text stays readable in any phase */
+  /* page transitions: fade in on load, fade out just before goView hands the iframe to the next view (html keeps the dark background) */
+  body { animation: pagein .45s ease-out; transition: opacity .22s ease-in; }
+  html.leaving body { opacity: 0; }
+  @keyframes pagein { from { opacity: 0; } }
+  #sky, .veil { position: fixed; inset: 0; pointer-events: none; }
+  .veil { background: linear-gradient(180deg, rgba(6,12,20,.4), rgba(6,12,20,.62)); }
+  .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 40px 40px 0; }
+  button { font-family: inherit; color: inherit; background: none; border: 0; }
+
+  header { padding: 0 0 26px; }
+  h1 { margin: 0; font-size: 50px; font-weight: 400; letter-spacing: -.02em; }
+  h1 span { color: var(--faint); }
+  section { margin-bottom: 26px; }
+  h2 { margin: 0 0 14px; font-size: 15px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--faint); }
+  #work { flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 0; }
+  .row { display: grid; grid-template-columns: 190px 1fr; gap: 18px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .row .when { font-size: 20px; padding-top: 3px; } .row .when small { display: block; margin-top: 3px; font-size: 15px; color: var(--faint); }
+  .row.today .when { color: var(--accent); font-weight: 600; }
+  .item { display: flex; gap: 12px; align-items: baseline; font-size: 22px; line-height: 1.3; } .item + .item { margin-top: 8px; }
+  .who { flex: none; min-width: 74px; font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+  .sub { font-size: 16px; color: var(--faint); margin-top: 3px; }
+  .grp { margin: 22px 0 4px; font-size: 14px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+  .grp.bad { color: #ff9d9d; } .row.bad .when { color: #ff9d9d; }
+  .empty { padding: 16px 0; border-top: 1px solid var(--line); font-size: 18px; color: var(--faint); }
+
+  #nav { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -40px; padding: 18px 40px 30px;
+    background: rgba(6,12,20,.82); border-top: 1px solid rgba(255,255,255,.08); }
+  #nav a { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; color: var(--faint); text-decoration: none; }
+  #nav a[aria-current] { color: var(--accent); }
+  #nav a { position: relative; }
+  #nav .dot { position: absolute; top: -6px; left: calc(50% + 6px); min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; border-radius: 12px;
+    display: grid; place-items: center; background: #ff6b6b; color: #1a0808; font-size: 14px; font-weight: 700; border: 2px solid rgba(6,12,20,.9); }
+  #nav .dot[hidden] { display: none; }
+  .add { flex: none; align-self: center; margin-left: auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(240,205,152,.14); border: 1px solid rgba(240,205,152,.4); color: var(--accent); }
+  .add svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .add:disabled { opacity: .6; } .add.done { background: none; border-color: transparent; } .add.err { border-color: #ff9d9d; color: #ff9d9d; }
+  .item .txt { min-width: 0; }
+  #nav svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<div id="sky" aria-hidden="true"></div><div class="veil" aria-hidden="true"></div>
+<main class="ui" id="ui">
+  <header><h1>School</h1></header>
+  <section><h2>Lunch</h2><div id="lunch"></div></section>
+  <section id="work" aria-label="Assignments"></section>
+  <nav id="nav" aria-label="Sections">
+    <a href="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>Home</a>
+    <a href="full-calendar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar</a>
+    <a href="house"><svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>House</a>
+    <a href="school" aria-current="page"><span class="dot" hidden></span><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 3 9 3 12 0v-5M22 10v6"/></svg>School</a>
+    <a href="media"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</a>
+    <a href="log-view"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>Systems</a>
+  </nav>
+</main>
+<script>
+  // same view switching as canopy.html: push the HA parent's history instead of reloading
+  window.goView = (path) => {
+    // fade out first; the safety timer un-fades if the navigation never happens
+    document.documentElement.classList.add('leaving');
+    setTimeout(() => document.documentElement.classList.remove('leaving'), 2000);
+    setTimeout(() => go(path), 230);
+  };
+  const go = (path) => {
+    try {
+      if (parent === window) throw 0;
+      const dash = parent.location.pathname.split('/')[1], url = `/${dash}/${path}`;
+      parent.history.pushState(null, '', url); parent.dispatchEvent(new CustomEvent('location-changed'));
+    } catch { location.href = `/dashboard-cozyla-canopy/${path}`; } // standalone (not in HA's iframe)
+  };
+  document.getElementById('nav').addEventListener('click', (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    if (!a.hasAttribute('aria-current')) goView(a.getAttribute('href'));
+  });
+  const fit = () => { document.getElementById('ui').style.zoom = innerWidth / 1080; };
+  fit();
+  addEventListener('resize', fit);
+</script>
+<script type="module">
+import { getAuth, createConnection, createLongLivedTokenAuth, ERR_HASS_HOST_REQUIRED } from 'https://cdn.jsdelivr.net/npm/home-assistant-js-websocket@9.4.0/+esm';
+
+// ---------- auth + connection (same as canopy.html) ----------
+const devToken = localStorage.getItem('devToken');
+let auth, parentConn = null;
+try { parentConn = window.parent !== window && window.parent.hassConnection; } catch (e) { /* cross-origin parent */ }
+if (parentConn) {
+  ({ auth } = await parentConn);
+} else if (devToken) {
+  auth = createLongLivedTokenAuth(localStorage.getItem('devUrl'), devToken);
+} else {
+  try {
+    auth = await getAuth({
+      hassUrl: location.origin,
+      loadTokens: async () => JSON.parse(localStorage.getItem('hassTokens') || 'null'),
+      saveTokens: (t) => localStorage.setItem('hassTokens', JSON.stringify(t)),
+    });
+  } catch (e) { if (e !== ERR_HASS_HOST_REQUIRED) throw e; }
+  if (location.search.includes('auth_callback')) history.replaceState(null, '', location.pathname);
+}
+// Don't wait for the websocket before painting: calls on `conn` queue until it's up, so the cached snapshot below can render at once
+const connP = createConnection({ auth });
+const lazyConn = new Proxy({}, { get: (_, k) => (...a) => connP.then((c) => c[k](...a)) });
+const conn = lazyConn;
+
+// ---------- sky: the 3D scene's palette as a gradient, blended by the sun's elevation (same keyframes as canopy-scene.js) ----------
+const SKY = { night: ['#02060d', '#08121c', '#1c2027'], dawn: ['#cce0ff', '#f29f63', '#ff8c66'], day: ['#38a5ff', '#94c1d4', '#e9dbc1'],
+  dusk: ['#889fce', '#ffae00', '#e9a573'], evening: ['#00408f', '#ffbe4d', '#f46d25'], storm: ['#857c51', '#5f5b44', '#667482'],
+  overcastDay: ['#b0bfc9', '#c4c9cf', '#ffffff'], overcastNight: ['#162434', '#4a5e6b', '#7f7f7d'], overcastDark: ['#070b10', '#141c22', '#262a2c'] };
+const PHASE_AT = { rising: [[-12, 'night'], [-2, 'dawn'], [9, 'day']], setting: [[-14, 'night'], [-8, 'evening'], [-1, 'dusk'], [9, 'day']] };
+const OVERCAST = ['cloudy', 'fog', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'hail'];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mixHex = (a, b, f) => `rgb(${rgb(a).map((c, i) => Math.round(c + (rgb(b)[i] - c) * f)).join()})`;
+function paintSky(sun, wx) {
+  const elev = sun?.elevation;
+  if (elev == null) return; // keep the page's plain background until sun.sun arrives
+  const k = PHASE_AT[sun.rising ? 'rising' : 'setting'];
+  let a = k[0][1], b = a, f = 0;
+  if (elev > k[0][0]) { a = b = 'day'; for (let i = 1; i < k.length; i++) if (elev < k[i][0]) { a = k[i - 1][1]; b = k[i][1]; f = (elev - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); break; } }
+  const look = (ph) => SKY[wx?.startsWith('lightning') ? 'storm' : OVERCAST.includes(wx) ? (ph === 'day' ? 'overcastDay' : ph === 'night' ? 'overcastDark' : 'overcastNight') : ph];
+  const [A, B] = [look(a), look(b)];
+  document.getElementById('sky').style.background = `linear-gradient(180deg, ${mixHex(A[0], B[0], f)} 0%, ${mixHex(A[1], B[1], f)} 55%, ${mixHex(A[2], B[2], f)} 100%)`;
+}
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const local = (s) => new Date(s.length === 10 ? `${s}T00:00` : s);
+const COLORS = ['#38bdf8', '#a78bfa', '#fbbf24', '#34d399']; // per child, by order of the student list
+
+const IDS = ['sun.sun', 'weather.forecast_home', 'sensor.meal_plan', 'sensor.missing_assignments', 'sensor.upcoming_assignments', 'sensor.infinite_campus_students'];
+// ---------- instant paint: last snapshot from localStorage, replaced as live data arrives ----------
+// Only real data arrivals refresh the stamp, and a snapshot older than 30 min is ignored, so a dead connection can't keep stale data looking fresh.
+const CACHE_KEY = 'canopy:school', CACHE_MS = 30 * 60e3;
+const cacheGet = () => { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); return c && Date.now() - c.t < CACHE_MS ? c : null; } catch { return null; } };
+let cacheTimer;
+const cacheSave = (data) => { clearTimeout(cacheTimer); cacheTimer = setTimeout(() => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), ...data() })); } catch { /* full or blocked: just no cache */ } }, 1000); };
+const S = {}; // entity_id -> {s, a}
+const hassUrl = auth?.data?.hassUrl || location.origin;
+let sent = {}, items = []; // sent: lunch text we posted per date until meal_plan reflects it; items: what each + button adds
+const added = new Set();
+conn.subscribeMessage((m) => {
+  if (m.a?.['sensor.meal_plan'] || m.c?.['sensor.meal_plan']) sent = {}; // the sensor caught up with what we posted
+  for (const [id, e] of Object.entries(m.a || {})) S[id] = { s: e.s, a: e.a };
+  for (const [id, e] of Object.entries(m.c || {})) { const p = e['+'] || {}; S[id] = { s: p.s ?? S[id]?.s, a: { ...S[id]?.a, ...p.a } }; }
+  render(); cacheSave(snapshot);
+}, { type: 'subscribe_entities', entity_ids: IDS });
+setInterval(render, 60000); // roll over at midnight
+
+// "Today" / "Tomorrow" / "Fri" + the date underneath
+function when(d, today) {
+  const n = Math.round((d - today) / 864e5);
+  const date = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return n === 0 ? ['Today', date] : n === 1 ? ['Tomorrow', date] : [d.toLocaleDateString([], { weekday: 'long' }), date];
+}
+
+// lunch-menu.html is JSON ({students:{Name:{date:text}}}) written by lunch.sh from the district's PDFs
+let lunch = {};
+async function loadLunch() {
+  try { lunch = (await (await fetch(`./lunch-menu.html?t=${Date.now()}`)).json()).students || {}; render(); cacheSave(snapshot); } catch { /* keep what we have */ }
+}
+loadLunch();
+setInterval(loadLunch, 3600e3);
+function lunchDays(order) { // [{date, items:[{who,text}]}], children in the Infinite Campus order
+  const names = Object.keys(lunch).sort((a, b) => order.indexOf(a.toLowerCase()) - order.indexOf(b.toLowerCase()));
+  return [...new Set(names.flatMap((n) => Object.keys(lunch[n])))].sort().map((date) => ({
+    date, items: names.filter((n) => lunch[n][date]).map((n) => ({ who: n, text: lunch[n][date] })),
+  }));
+}
+
+const mealOn = (date, type) => (S['sensor.meal_plan']?.a?.mealplan_array || []).find((m) => m.date === date && m.entry_type === type)?.title || '';
+const lunchOn = (date) => sent[date] ?? mealOn(date, 'lunch');
+// + → the home page's meal plan: append "Name: menu" to that day's lunch (same webhook as the home page's meal editor)
+$('lunch').addEventListener('click', async (e) => {
+  const b = e.target.closest('.add[data-k]');
+  if (!b || b.disabled) return;
+  const { date, who, text } = items[+b.dataset.k], ln = `${who}: ${text}`, cur = lunchOn(date), lunch = cur ? `${cur}\n${ln}` : ln;
+  b.disabled = true; b.classList.remove('err');
+  try {
+    const r = await fetch(`${hassUrl}/api/webhook/meal-plan-update`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date, breakfast: mealOn(date, 'breakfast'), lunch, dinner: mealOn(date, 'dinner') }),
+    });
+    if (!r.ok) throw new Error(r.status);
+    sent[date] = lunch; added.add(`${date}|${ln}`); render();
+  } catch { b.disabled = false; b.classList.add('err'); }
+});
+
+function render() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  paintSky(S['sun.sun']?.a, S['weather.forecast_home']?.s);
+  const students = S['sensor.infinite_campus_students']?.a?.students || [];
+  const color = {}, name = {};
+  students.forEach((s, i) => { name[s.personid] = s.firstname; color[s.firstname.toLowerCase()] = COLORS[i % COLORS.length]; });
+  const tag = (who) => `<span class="who" style="color:${color[(who || '').toLowerCase()] || 'var(--faint)'}">${esc(who)}</span>`;
+
+  const days = lunchDays(students.map((s) => s.firstname.toLowerCase())), upcoming = days.filter((d) => d.date >= ymd(today)).slice(0, 5);
+  items = [];
+  $('lunch').innerHTML = upcoming.length ? upcoming.map((d) => {
+    const [a, b] = when(local(d.date), today);
+    return `<div class="row${d.date === ymd(today) ? ' today' : ''}"><div class="when">${a}<small>${b}</small></div>
+      <div>${d.items.map((i) => { const k = items.push({ date: d.date, who: i.who, text: i.text }) - 1, ln = `${i.who}: ${i.text}`;
+        const inPlan = added.has(`${d.date}|${ln}`) || lunchOn(d.date).split('\n').includes(ln), skip = /^no school/i.test(i.text);
+        return `<div class="item">${tag(i.who)}<span class="txt">${esc(i.text)}</span>${skip ? '' : inPlan
+          ? `<button class="add done" disabled aria-label="In the meal plan"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></button>`
+          : `<button class="add" data-k="${k}" aria-label="Add ${esc(i.who)}'s lunch to the meal plan"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`}</div>`; }).join('')}</div></div>`;
+  }).join('') : `<div class="empty">${days.length ? `No lunch menu after ${local(days.at(-1).date).toLocaleDateString([], { month: 'long', day: 'numeric' })}.` : 'No lunch menu loaded.'}</div>`;
+
+  // due times are end-of-day UTC stamps; compare by local date
+  const due = (a) => local(a.duedate), dayOf = (a) => { const d = due(a); d.setHours(0, 0, 0, 0); return d; };
+  const row = (a, bad) => {
+    const [w, date] = bad ? ['Missing', `due ${dayOf(a).toLocaleDateString([], { month: 'short', day: 'numeric' })}`] : when(dayOf(a), today);
+    return `<div class="row${bad ? ' bad' : ''}"><div class="when">${w}<small>${date}</small></div>
+      <div class="item">${students.length > 1 ? tag(name[a.personid]) : ''}<div><div>${esc(a.assignmentname)}</div><div class="sub">${esc(a.coursename)}</div></div></div></div>`;
+  };
+  const missing = S['sensor.missing_assignments']?.a?.assignments || [];
+  const dot = document.querySelector('#nav .dot'); dot.textContent = missing.length || ''; dot.hidden = !missing.length;
+  const soon = (S['sensor.upcoming_assignments']?.a?.assignments || []).filter((a) => dayOf(a) >= today).sort((a, b) => due(a) - due(b));
+  $('work').innerHTML = (missing.length ? `<div class="grp bad">Missing · ${missing.length}</div>${missing.map((a) => row(a, true)).join('')}` : '')
+    + `<div class="grp">Coming up</div>` + (soon.length ? soon.map((a) => row(a)).join('') : '<div class="empty">Nothing due. Enjoy it.</div>');
+}
+
+const snapshot = () => ({ S, lunch });
+{ const c = cacheGet(); if (c) { Object.assign(S, c.S); lunch = c.lunch || {}; } }
+render();
+</script>
+</body>
+</html>
