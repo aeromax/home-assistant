@@ -613,13 +613,13 @@ const holiday=holidayOn?(()=>{
  for(let i=0;i<44;i++){const ty=Math.random(),y=40+ty*250,w=ty*115+12,x=128+(Math.random()*2-1)*w*.8,c=cols[i%6];
   const gr=cx.createRadialGradient(x,y,0,x,y,11);gr.addColorStop(0,c);gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.beginPath();cx.arc(x,y,11,0,PI*2);cx.fill();}
  cx.fillStyle='#ffe9a0';cx.beginPath();cx.arc(128,16,9,0,PI*2);cx.fill();
- const treeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,opacity:.3,depthWrite:false});treeMat.map.colorSpace=THREE.SRGBColorSpace;
- add(new THREE.PlaneGeometry(1,1.5),treeMat,-5.2,3.6,4.24,1,1,1);
+ const treeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,opacity:.55,depthWrite:false});treeMat.map.colorSpace=THREE.SRGBColorSpace;
+ add(new THREE.PlaneGeometry(1.05,1.55),treeMat,-5.2,3.6,4.24,1,1,1);
  // Evergreen fluff in one draw call.
  const fl=new THREE.InstancedMesh(ball,M.green,fluff.length),mm=new THREE.Matrix4(),c=new THREE.Color();
  fluff.forEach(([x,y,z,r],i)=>{mm.makeScale(r,r*.8,r).setPosition(x,y,z);fl.setMatrixAt(i,mm);fl.setColorAt(i,c.set(i%3?'#27522f':'#33653a'));});
  g.add(fl);
- return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*.8;treeMat.opacity=.3+dark*.4;}};
+ return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*.8;treeMat.opacity=.55+dark*.4;}};
 })():null;
 const respawn=f=>{
  // windy: some leaves lift off the pile, others are already skittering somewhere across the front lawn
