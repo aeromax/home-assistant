@@ -557,7 +557,7 @@ const holiday=holidayOn?(()=>{
  const std=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.85,...o});
  const M={green:std('#27522f'),red:std('#b3202a',{roughness:.5}),pot:std('#9b9a94'),birch:std('#e4e1d6'),
   trunk:std('#9a9d9c',{roughness:.6,metalness:.25}),
-  wire:std('#c9ad72',{roughness:.55,metalness:.3,emissive:'#ffcf8a',emissiveIntensity:0}),
+  wire:std('#c9ad72',{roughness:.55,metalness:.3,emissive:'#ff8a30',emissiveIntensity:0}),
   bulb:std('#fff1d2',{emissive:'#ffe2a8',emissiveIntensity:0})};
  const cyl=new THREE.CylinderGeometry(1,1,1,5),ball=new THREE.IcosahedronGeometry(1,1),ring=new THREE.TorusGeometry(1,.06,5,18);
  const add=(geo,mat,x,y,z,sx,sy=sx,sz=sx,rx=0,ry=0,rz=0,p=g)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.set(rx,ry,rz);p.add(m);return m;};
@@ -584,13 +584,13 @@ const holiday=holidayOn?(()=>{
  for(const dx of [-.04,.05])rod([px+dx,py+.4,pz],[px+dx*2.5,py+1.05,pz+.02],.012,M.birch);
  bow(px,py+.27,pz+.19,.24);
  // 4. Lawn (left of the walk): two bare-branch lit trees and two wire reindeer, standing on the real ground height.
- const lawnAt=(x,z)=>lawnY(x,z)-.03;
+ const lawnAt=(x,z)=>lawnY(x,z)-.03,lit=[];
  const tree=(x,z,h)=>{const y0=lawnAt(x,z),t=new THREE.Group();t.position.set(x,y0,z);g.add(t);
   add(cyl,M.trunk,0,.02,0,.13,.04,.13,0,0,0,t);rod([0,0,0],[0,h,0],.022,M.trunk,t);
   for(let i=0;i<13;i++){const hh=h*(.3+i*.052),a=i*2.4,L=(.62-hh/h*.45)*h/1.4+.1,e=[Math.cos(a)*L,hh+L*.75,Math.sin(a)*L];
    rod([0,hh,0],e,.011,M.trunk,t);add(ball,M.bulb,e[0],e[1],e[2],.022,.022,.022,0,0,0,t);
    const m=[e[0]*.6,hh+L*.45,e[2]*.6],a2=a+.9;rod(m,[m[0]+Math.cos(a2)*L*.4,m[1]+L*.35,m[2]+Math.sin(a2)*L*.4],.008,M.trunk,t);}
-  add(ball,M.bulb,0,h+.03,0,.03,.03,.03,0,0,0,t);};
+  add(ball,M.bulb,0,h+.03,0,.03,.03,.03,0,0,0,t);lit.push([t,'#f4f1ff',.085]);};
  tree(-6.9,9.0,1.55);tree(-3.7,9.7,1.4);
  const deer=(x,z,ry,graze)=>{const d=new THREE.Group();d.position.set(x,lawnAt(x,z),z);d.rotation.y=ry;d.scale.setScalar(1.05);g.add(d);
   const w=M.wire,Y=.66;
@@ -604,7 +604,7 @@ const holiday=holidayOn?(()=>{
    const base=[hd[0]-.01,hd[1]+.05,sz*.03],tip=graze?[hd[0]-.28,hd[1]+.38,sz*.17]:[hd[0]-.12,hd[1]+.42,sz*.15];
    rod(base,tip,.01,w,d);for(const k of [.4,.75]){const p=base.map((v,i)=>v+(tip[i]-v)*k);rod(p,[p[0]+.07,p[1]+.1,p[2]+sz*.06],.008,w,d);}}
   return d;};
- deer(-4.7,9.5,PI*.92,false);deer(-6.1,8.4,-.12,true);
+ for(const d of [deer(-4.7,9.5,PI*.92,false),deer(-6.1,8.4,-.12,true)])lit.push([d,'#ff7418',.09]);
  // 5. Faint lit tree seen through the big window: canvas decal at the glass, depthTest off (the window's glass box otherwise hides it); brighter at night via setLit.
  // The decal is exactly the glass pane (2.85 x 1.58 m, 180 px/m); the tree runs off the bottom edge so no trunk shows.
  const cv=document.createElement('canvas');cv.width=512;cv.height=284;const cx=cv.getContext('2d'),TX=270;
@@ -616,11 +616,42 @@ const holiday=holidayOn?(()=>{
  cx.fillStyle='#fff0b0';cx.beginPath();cx.arc(TX,22,11,0,PI*2);cx.fill();
  const treeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,opacity:.45,depthWrite:false,depthTest:false,fog:false});treeMat.map.colorSpace=THREE.SRGBColorSpace;
  add(new THREE.PlaneGeometry(2.85,1.58),treeMat,-5.35,3.61,4.24,1,1,1).renderOrder=10;
+ // 6. Night lights: every mini bulb is one point in a single additive Points draw call (hidden by day).
+ const pos=[],col=[],tint=new THREE.Color(),v3=new THREE.Vector3();
+ const bulb=(x,y,z,color)=>{pos.push(x,y,z);tint.set(color);col.push(tint.r,tint.g,tint.b);};
+ const warm=()=>hrnd()<.7?'#ffe2a0':'#fff4d8';
+ // front shrubs: same centers/radii as the hedge() calls, bulbs just outside the leaves on the street side
+ for(const [xs,z,sx,sy,sz] of [[[-7.1,-6.05,-4.95,-3.88],5.27,.75,.65,.70],[[-.45,.45,1.35],5.25,.64,.64,.72]])
+  for(const x of xs)for(let i=0;i<95;i++){const a=hrnd(0,PI),v=hrnd(-.45,1),q=Math.sqrt(1-v*v);bulb(x+Math.cos(a)*q*sx*1.04,lotGrade(z)+sy*.64+Math.min(sy*.9,v*sy*1.04),z+Math.sin(a)*q*sz*1.06,warm());}
+ for(let i=0;i<110;i++){const q=garland.getPoint(i/109);bulb(q.x+hrnd(-.07,.07),q.y+hrnd(-.05,.05),q.z+.17,warm());} // door garland
+ for(let i=0;i<30;i++){const a=i/30*PI*2,R=.17+hrnd(-.04,.04);bulb(entryX+1.25+Math.sin(a)*R,4.2+Math.cos(a)*R,4.25,warm());} // small wall wreath
+ // lawn trees and reindeer: bulbs strung along their own rods and rings
+ for(const [grp,color,step] of lit){grp.updateMatrix();
+  for(const m of grp.children){m.updateMatrix();const isRing=m.geometry===ring,isRod=m.geometry===cyl&&m.scale.y>.08;if(!isRing&&!isRod)continue;
+   const n=isRing?9:Math.max(2,Math.ceil(m.scale.y/step));
+   for(let i=0;i<n;i++){if(isRing)v3.set(Math.cos(i/n*PI*2),Math.sin(i/n*PI*2),0);else v3.set(0,(i+.5)/n-.5,0);
+    v3.applyMatrix4(m.matrix).applyMatrix4(grp.matrix);bulb(v3.x,v3.y,v3.z+.02,color);}}}
+ const dot=(stops,size=64)=>{const c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d'),gr=x.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);
+  stops.forEach(([o,k])=>gr.addColorStop(o,k));x.fillStyle=gr;x.fillRect(0,0,size,size);return new THREE.CanvasTexture(c);};
+ const glowOpts={transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,fog:false};
+ const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));lg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+ const lightMat=new THREE.PointsMaterial({size:.21,vertexColors:true,map:dot([[0,'rgba(255,255,255,1)'],[.25,'rgba(255,255,255,.9)'],[.55,'rgba(255,255,255,.22)'],[1,'rgba(255,255,255,0)']]),...glowOpts});
+ const haloMat=new THREE.PointsMaterial({size:.6,vertexColors:true,map:dot([[0,'rgba(255,255,255,1)'],[1,'rgba(255,255,255,0)']]),...glowOpts}); // cheap bloom: same points, big and faint
+ const lights=new THREE.Points(lg,lightMat),halo=new THREE.Points(lg,haloMat);g.add(lights,halo);
+ // faint spill: soft additive patches draped on the lawn under the reindeer, and on the landing by the garland
+ const spillTex=dot([[0,'rgba(255,255,255,1)'],[1,'rgba(255,255,255,0)']],128),spills=[];
+ const spill=(x,z,w,d,color,yAt)=>{const sg=new THREE.PlaneGeometry(w,d,10,8);sg.rotateX(-PI/2);const a=sg.attributes.position;
+  for(let i=0;i<a.count;i++){const px=a.getX(i)+x,pz=a.getZ(i)+z;a.setXYZ(i,px,yAt(px,pz),pz);}
+  const m=new THREE.MeshBasicMaterial({map:spillTex,color,...glowOpts});const mesh=new THREE.Mesh(sg,m);g.add(mesh);spills.push(mesh);};
+ spill(-5.35,9.0,4.2,3.0,'#a85a22',(x,z)=>lawnY(x,z)+.05);
+ spill(entryX,4.95,2.2,1.7,'#8a6a30',()=>2.15);
+ const setNight=dark=>{lights.visible=halo.visible=dark>0;lightMat.opacity=dark;haloMat.opacity=dark*.07;for(const m of spills){m.visible=dark>0;m.material.opacity=dark*.5;}};
+ setNight(0);
  // Evergreen fluff in one draw call.
  const fl=new THREE.InstancedMesh(ball,M.green,fluff.length),mm=new THREE.Matrix4(),c=new THREE.Color();
  fluff.forEach(([x,y,z,r],i)=>{mm.makeScale(r,r*.8,r).setPosition(x,y,z);fl.setMatrixAt(i,mm);fl.setColorAt(i,c.set(i%3?'#27522f':'#33653a'));});
  g.add(fl);
- return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*.8;treeMat.opacity=.45+dark*.5;}};
+ return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*1.3;treeMat.opacity=.45+dark*.4;setNight(dark);}};
 })():null;
 const respawn=f=>{
  // windy: some leaves lift off the pile, others are already skittering somewhere across the front lawn
