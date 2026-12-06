@@ -49,6 +49,8 @@ const today=new Date();
 const localParts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'numeric',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(today);
 const localValue=key=>Number(localParts.find(p=>p.type===key).value);
 const month=localValue('month')-1,hour=localValue('hour')+localValue('minute')/60;
+// December decorations: on in December (home clock); ?holiday=1 / ?holiday=0 forces on / off.
+const holidayParam=new URLSearchParams(location.search).get('holiday'),holidayOn=holidayParam==='1'||(holidayParam!=='0'&&month===11);
 const naturalSeason=month>=2&&month<=4?'spring':month>=5&&month<=7?'summer':month>=8&&month<=10?'autumn':'winter';
 const naturalPhase=hour<6?'night':hour<8?'dawn':hour<17?'day':hour<19?'dusk':hour<20?'evening':'night'; // fallback until sun.sun arrives
 const state={season:naturalSeason,phase:naturalPhase,weather:'clear',wind:28,windDir:270,haze:0,cloud:0.18,cloudLayers:[],gustMph:0,precip:.65,temperature:65,windMph:9,location:'Trumbull, Connecticut',synced:false,dragging:false};
@@ -180,6 +182,8 @@ const house = new THREE.Group(); house.name='Photo-reference raised ranch';
 house.position.set(2,-.38,-10); scene.add(house);
 const houseBatch = new Map(), houseDummy = new THREE.Object3D();
 let houseSeed=73451;
+// Build fn() as usual (same random draws, so nothing else in the scene shifts), then drop what it added to the instance batches when cond.
+function hideIf(cond,fn){const snap=new Map([...houseBatch].map(([k,v])=>[k,v.matrices.length]));fn();if(cond)for(const [k,v] of [...houseBatch]){const n=snap.get(k)||0;if(n)v.matrices.length=n;else houseBatch.delete(k);}}
 function hr(a=0,b=1){houseSeed=(houseSeed*1664525+1013904223)>>>0;return a+(b-a)*houseSeed/4294967296;}
 const hm={
  siding:new THREE.MeshStandardMaterial({color:'#70818a',roughness:.83}),
@@ -480,10 +484,12 @@ const frontPlantingOrder=[
 ];
 for(const plant of frontPlantingOrder){if(plant.type==='purple hydrangea')hydrangea(plant.x,plant.z,.48,.43,true,plantMats.purple);else if(plant.type==='gold mop')goldMop(plant.x,plant.z);else pinkAzalea(plant.x,plant.z);}
 // Flower pots on the stair landing and hanging basket beside the door.
-for(const x of [-3.05,-1.74]){hb(hm.trim,x,2.28,5.46,.24,.33,.24);for(let i=0;i<90;i++)plantLeaf(broadGeo,plantMats.hedge,x+hr(-.13,.13),2.57+hr(-.08,.08),5.46+hr(-.13,.13),.04,hr(-1,1),hr(0,PI*2));for(let i=0;i<28;i++)plantLeaf(flowerGeo,plantMats.pink,x+hr(-.16,.16),2.70+hr(-.05,.05),5.46+hr(-.16,.16),.029,hr(.2,1.2),hr(0,PI*2));}
+for(const x of [-3.05,-1.74])hideIf(holidayOn&&x<-3,()=>{hb(hm.trim,x,2.28,5.46,.24,.33,.24);for(let i=0;i<90;i++)plantLeaf(broadGeo,plantMats.hedge,x+hr(-.13,.13),2.57+hr(-.08,.08),5.46+hr(-.13,.13),.04,hr(-1,1),hr(0,PI*2));for(let i=0;i<28;i++)plantLeaf(flowerGeo,plantMats.pink,x+hr(-.16,.16),2.70+hr(-.05,.05),5.46+hr(-.16,.16),.029,hr(.2,1.2),hr(0,PI*2));});
+hideIf(holidayOn,()=>{
 hRod(new THREE.Vector3(-1.12,4.64,4.30),new THREE.Vector3(-1.12,4.18,4.68),.012);hb(hm.soil,-1.12,4.08,4.68,.33,.18,.3);
 for(let i=0;i<180;i++)plantLeaf(broadGeo,plantMats.hedge,-1.12+hr(-.28,.28),4.17+hr(-.14,.13),4.68+hr(-.24,.24),.05,hr(-1,1),hr(0,PI*2));
 for(let i=0;i<70;i++)plantLeaf(flowerGeo,plantMats.pink,-1.12+hr(-.28,.28),4.20+hr(-.10,.13),4.68+hr(-.26,.26),.035,hr(-1,1),hr(0,PI*2));
+});
 // One tall shade tree in the lawn right of the driveway: recursive branches, leaf clusters at the tips.
 // The feature tree (~10 tall) and its own branches bend in the wind; they render on the fx layer.
 const treeScale={value:1};plantMats.tree=plantMaterial('#4c7a3c',true,treeScale,10);
@@ -544,10 +550,8 @@ const falling=Array.from({length:60},()=>({p:new THREE.Vector3(),v:0,g:0,ph:hr(0
 const groundRay=new THREE.Raycaster(),rayDown=new THREE.Vector3(0,-1,0),rayFrom=new THREE.Vector3();
 const lawnY=(x,z)=>{house.updateMatrixWorld();rayFrom.set(x,20,z);house.localToWorld(rayFrom);groundRay.set(rayFrom,rayDown);const h=groundRay.intersectObject(ground)[0];return h?house.worldToLocal(h.point).y:treeBase.y;};
 // ---------- December decorations (house-local coords, built once; own RNG so the rest of the scene is unchanged) ----------
-// December by the scene's home clock; ?holiday=1 / ?holiday=0 forces it on / off for testing.
 // Night variant: setLit(dark) below drives the glowing bulbs + wire emissive from the same `dark` as the house lights.
-const holidayParam=new URLSearchParams(location.search).get('holiday');
-const holiday=(holidayParam==='1'||(holidayParam!=='0'&&month===11))?(()=>{
+const holiday=holidayOn?(()=>{
  let s=4177;const hrnd=(a=0,b=1)=>{s=(s*1664525+1013904223)>>>0;return a+(b-a)*s/4294967296;};
  const g=new THREE.Group();g.name='December decorations';house.add(g);
  const std=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.85,...o});
@@ -572,7 +576,7 @@ const holiday=(holidayParam==='1'||(holidayParam!=='0'&&month===11))?(()=>{
  g.add(new THREE.Mesh(new THREE.TubeGeometry(garland,48,.045,5),M.green));
  for(let i=0;i<70;i++){const p=garland.getPoint(i/69);puff(p.x+hrnd(-.04,.04),p.y+hrnd(-.04,.04),p.z+hrnd(-.02,.05),hrnd(.06,.095));}
  // 2. Small wreath + bow on the wall right of the door (ribbon tail hangs below).
- wreath(entryX+1.3,4.78,4.1,.15,.15);
+ wreath(entryX+1.25,4.2,4.1,.17,.17);
  // 3. Potted evergreen with red bow on the top step, right of the door (inside the railing).
  const px=entryX+.74,pz=5.0,py=2.12;
  add(cyl,M.pot,px,py+.17,pz,.14,.34,.14);add(cyl,M.pot,px,py+.35,pz,.17,.04,.17);
@@ -601,11 +605,21 @@ const holiday=(holidayParam==='1'||(holidayParam!=='0'&&month===11))?(()=>{
    rod(base,tip,.01,w,d);for(const k of [.4,.75]){const p=base.map((v,i)=>v+(tip[i]-v)*k);rod(p,[p[0]+.07,p[1]+.1,p[2]+sz*.06],.008,w,d);}}
   return d;};
  deer(-4.7,9.5,PI*.92,false);deer(-6.1,8.4,-.12,true);
+ // 5. Faint lit tree seen through the big window (canvas decal just in front of the glass; brighter at night via setLit).
+ const cv=document.createElement('canvas');cv.width=256;cv.height=384;const cx=cv.getContext('2d');
+ for(let t=0;t<4;t++){const y=70+t*58,w=50+t*26;cx.fillStyle='#1f5a34';cx.beginPath();cx.moveTo(128,y-62);cx.lineTo(128+w,y+30);cx.lineTo(128-w,y+30);cx.fill();}
+ cx.fillStyle='#5a3a25';cx.fillRect(120,300,16,40);
+ const cols=['#ff4d4d','#ffd166','#5ec8ff','#7dff8a','#ff9ee6','#fff2c4'];
+ for(let i=0;i<44;i++){const ty=Math.random(),y=40+ty*250,w=ty*115+12,x=128+(Math.random()*2-1)*w*.8,c=cols[i%6];
+  const gr=cx.createRadialGradient(x,y,0,x,y,11);gr.addColorStop(0,c);gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.beginPath();cx.arc(x,y,11,0,PI*2);cx.fill();}
+ cx.fillStyle='#ffe9a0';cx.beginPath();cx.arc(128,16,9,0,PI*2);cx.fill();
+ const treeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,opacity:.3,depthWrite:false});treeMat.map.colorSpace=THREE.SRGBColorSpace;
+ add(new THREE.PlaneGeometry(1,1.5),treeMat,-5.2,3.6,4.24,1,1,1);
  // Evergreen fluff in one draw call.
  const fl=new THREE.InstancedMesh(ball,M.green,fluff.length),mm=new THREE.Matrix4(),c=new THREE.Color();
  fluff.forEach(([x,y,z,r],i)=>{mm.makeScale(r,r*.8,r).setPosition(x,y,z);fl.setMatrixAt(i,mm);fl.setColorAt(i,c.set(i%3?'#27522f':'#33653a'));});
  g.add(fl);
- return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*.8;}};
+ return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*.8;treeMat.opacity=.3+dark*.4;}};
 })():null;
 const respawn=f=>{
  // windy: some leaves lift off the pile, others are already skittering somewhere across the front lawn
