@@ -605,21 +605,22 @@ const holiday=holidayOn?(()=>{
    rod(base,tip,.01,w,d);for(const k of [.4,.75]){const p=base.map((v,i)=>v+(tip[i]-v)*k);rod(p,[p[0]+.07,p[1]+.1,p[2]+sz*.06],.008,w,d);}}
   return d;};
  deer(-4.7,9.5,PI*.92,false);deer(-6.1,8.4,-.12,true);
- // 5. Faint lit tree seen through the big window (canvas decal just in front of the glass; brighter at night via setLit).
+ // 5. Faint lit tree seen through the big window: canvas decal at the glass, depthTest off (the window's glass box otherwise hides it); brighter at night via setLit.
  const cv=document.createElement('canvas');cv.width=256;cv.height=384;const cx=cv.getContext('2d');
- for(let t=0;t<4;t++){const y=70+t*58,w=50+t*26;cx.fillStyle='#1f5a34';cx.beginPath();cx.moveTo(128,y-62);cx.lineTo(128+w,y+30);cx.lineTo(128-w,y+30);cx.fill();}
- cx.fillStyle='#5a3a25';cx.fillRect(120,300,16,40);
+ const glow=cx.createRadialGradient(128,200,10,128,200,190);glow.addColorStop(0,'rgba(255,214,150,.75)');glow.addColorStop(1,'rgba(255,214,150,0)');cx.fillStyle=glow;cx.fillRect(0,0,256,384); // warm room glow behind the tree
+ for(let t=0;t<4;t++){const y=80+t*58,w=52+t*28;cx.fillStyle='#173f27';cx.beginPath();cx.moveTo(128,y-64);cx.lineTo(128+w,y+32);cx.lineTo(128-w,y+32);cx.fill();}
+ cx.fillStyle='#4a2f1d';cx.fillRect(118,312,20,44);
  const cols=['#ff4d4d','#ffd166','#5ec8ff','#7dff8a','#ff9ee6','#fff2c4'];
- for(let i=0;i<44;i++){const ty=Math.random(),y=40+ty*250,w=ty*115+12,x=128+(Math.random()*2-1)*w*.8,c=cols[i%6];
-  const gr=cx.createRadialGradient(x,y,0,x,y,11);gr.addColorStop(0,c);gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.beginPath();cx.arc(x,y,11,0,PI*2);cx.fill();}
- cx.fillStyle='#ffe9a0';cx.beginPath();cx.arc(128,16,9,0,PI*2);cx.fill();
- const treeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,opacity:.55,depthWrite:false});treeMat.map.colorSpace=THREE.SRGBColorSpace;
- add(new THREE.PlaneGeometry(1.05,1.55),treeMat,-5.2,3.6,4.24,1,1,1);
+ for(let i=0;i<60;i++){const ty=Math.random(),y=40+ty*270,w=ty*120+14,x=128+(Math.random()*2-1)*w*.8,c=cols[i%6];
+  const gr=cx.createRadialGradient(x,y,0,x,y,16);gr.addColorStop(0,c);gr.addColorStop(.35,c);gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.beginPath();cx.arc(x,y,16,0,PI*2);cx.fill();}
+ cx.fillStyle='#fff0b0';cx.beginPath();cx.arc(128,14,12,0,PI*2);cx.fill();
+ const treeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,opacity:.45,depthWrite:false,depthTest:false,fog:false});treeMat.map.colorSpace=THREE.SRGBColorSpace;
+ add(new THREE.PlaneGeometry(1.05,1.55),treeMat,-5.2,3.6,4.24,1,1,1).renderOrder=10;
  // Evergreen fluff in one draw call.
  const fl=new THREE.InstancedMesh(ball,M.green,fluff.length),mm=new THREE.Matrix4(),c=new THREE.Color();
  fluff.forEach(([x,y,z,r],i)=>{mm.makeScale(r,r*.8,r).setPosition(x,y,z);fl.setMatrixAt(i,mm);fl.setColorAt(i,c.set(i%3?'#27522f':'#33653a'));});
  g.add(fl);
- return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*.8;treeMat.opacity=.55+dark*.4;}};
+ return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*.8;treeMat.opacity=.45+dark*.5;}};
 })():null;
 const respawn=f=>{
  // windy: some leaves lift off the pile, others are already skittering somewhere across the front lawn
