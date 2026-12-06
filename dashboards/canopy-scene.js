@@ -606,16 +606,16 @@ const holiday=holidayOn?(()=>{
   return d;};
  deer(-4.7,9.5,PI*.92,false);deer(-6.1,8.4,-.12,true);
  // 5. Faint lit tree seen through the big window: canvas decal at the glass, depthTest off (the window's glass box otherwise hides it); brighter at night via setLit.
- const cv=document.createElement('canvas');cv.width=256;cv.height=384;const cx=cv.getContext('2d');
- const glow=cx.createRadialGradient(128,200,10,128,200,190);glow.addColorStop(0,'rgba(255,214,150,.75)');glow.addColorStop(1,'rgba(255,214,150,0)');cx.fillStyle=glow;cx.fillRect(0,0,256,384); // warm room glow behind the tree
- for(let t=0;t<4;t++){const y=80+t*58,w=52+t*28;cx.fillStyle='#173f27';cx.beginPath();cx.moveTo(128,y-64);cx.lineTo(128+w,y+32);cx.lineTo(128-w,y+32);cx.fill();}
- cx.fillStyle='#4a2f1d';cx.fillRect(118,312,20,44);
+ // The decal is exactly the glass pane (2.85 x 1.58 m, 180 px/m); the tree runs off the bottom edge so no trunk shows.
+ const cv=document.createElement('canvas');cv.width=512;cv.height=284;const cx=cv.getContext('2d'),TX=270;
+ const glow=cx.createRadialGradient(TX,150,10,TX,150,160);glow.addColorStop(0,'rgba(255,214,150,.75)');glow.addColorStop(1,'rgba(255,214,150,0)');cx.fillStyle=glow;cx.fillRect(0,0,512,284); // warm room glow behind the tree
+ for(let t=0;t<4;t++){const y=30+t*58,w=50+t*24;cx.fillStyle='#173f27';cx.beginPath();cx.moveTo(TX,y);cx.lineTo(TX+w,y+96);cx.lineTo(TX-w,y+96);cx.fill();}
  const cols=['#ff4d4d','#ffd166','#5ec8ff','#7dff8a','#ff9ee6','#fff2c4'];
- for(let i=0;i<60;i++){const ty=Math.random(),y=40+ty*270,w=ty*120+14,x=128+(Math.random()*2-1)*w*.8,c=cols[i%6];
-  const gr=cx.createRadialGradient(x,y,0,x,y,16);gr.addColorStop(0,c);gr.addColorStop(.35,c);gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.beginPath();cx.arc(x,y,16,0,PI*2);cx.fill();}
- cx.fillStyle='#fff0b0';cx.beginPath();cx.arc(128,14,12,0,PI*2);cx.fill();
+ for(let i=0;i<80;i++){const ty=Math.random(),y=48+ty*236,w=ty*115+14,x=TX+(Math.random()*2-1)*w*.8,c=cols[i%6];
+  const gr=cx.createRadialGradient(x,y,0,x,y,13);gr.addColorStop(0,c);gr.addColorStop(.35,c);gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.beginPath();cx.arc(x,y,13,0,PI*2);cx.fill();}
+ cx.fillStyle='#fff0b0';cx.beginPath();cx.arc(TX,22,11,0,PI*2);cx.fill();
  const treeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,opacity:.45,depthWrite:false,depthTest:false,fog:false});treeMat.map.colorSpace=THREE.SRGBColorSpace;
- add(new THREE.PlaneGeometry(1.05,1.55),treeMat,-5.2,3.6,4.24,1,1,1).renderOrder=10;
+ add(new THREE.PlaneGeometry(2.85,1.58),treeMat,-5.35,3.61,4.24,1,1,1).renderOrder=10;
  // Evergreen fluff in one draw call.
  const fl=new THREE.InstancedMesh(ball,M.green,fluff.length),mm=new THREE.Matrix4(),c=new THREE.Color();
  fluff.forEach(([x,y,z,r],i)=>{mm.makeScale(r,r*.8,r).setPosition(x,y,z);fl.setMatrixAt(i,mm);fl.setColorAt(i,c.set(i%3?'#27522f':'#33653a'));});
