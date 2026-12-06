@@ -543,6 +543,70 @@ const leafPile=leafMesh(broadGeo,fallMat,420,()=>{const a=hr(0,PI*2),r=2.4*Math.
 const falling=Array.from({length:60},()=>({p:new THREE.Vector3(),v:0,g:0,ph:hr(0,9),spin:hr(1,3)}));
 const groundRay=new THREE.Raycaster(),rayDown=new THREE.Vector3(0,-1,0),rayFrom=new THREE.Vector3();
 const lawnY=(x,z)=>{house.updateMatrixWorld();rayFrom.set(x,20,z);house.localToWorld(rayFrom);groundRay.set(rayFrom,rayDown);const h=groundRay.intersectObject(ground)[0];return h?house.worldToLocal(h.point).y:treeBase.y;};
+// ---------- December decorations (house-local coords, built once; own RNG so the rest of the scene is unchanged) ----------
+// December by the scene's home clock; ?holiday=1 / ?holiday=0 forces it on / off for testing.
+// Night variant: setLit(dark) below drives the glowing bulbs + wire emissive from the same `dark` as the house lights.
+const holidayParam=new URLSearchParams(location.search).get('holiday');
+const holiday=(holidayParam==='1'||(holidayParam!=='0'&&month===11))?(()=>{
+ let s=4177;const hrnd=(a=0,b=1)=>{s=(s*1664525+1013904223)>>>0;return a+(b-a)*s/4294967296;};
+ const g=new THREE.Group();g.name='December decorations';house.add(g);
+ const std=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.85,...o});
+ const M={green:std('#27522f'),red:std('#b3202a',{roughness:.5}),pot:std('#9b9a94'),birch:std('#e4e1d6'),
+  trunk:std('#9a9d9c',{roughness:.6,metalness:.25}),
+  wire:std('#c9ad72',{roughness:.55,metalness:.3,emissive:'#ffcf8a',emissiveIntensity:0}),
+  bulb:std('#fff1d2',{emissive:'#ffe2a8',emissiveIntensity:0})};
+ const cyl=new THREE.CylinderGeometry(1,1,1,5),ball=new THREE.IcosahedronGeometry(1,1),ring=new THREE.TorusGeometry(1,.06,5,18);
+ const add=(geo,mat,x,y,z,sx,sy=sx,sz=sx,rx=0,ry=0,rz=0,p=g)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.set(rx,ry,rz);p.add(m);return m;};
+ const rod=(a,b,r,mat,p=g)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A),m=new THREE.Mesh(cyl,mat);
+  m.scale.set(r,v.length(),r);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());p.add(m);return m;};
+ // Evergreen fluff (garland, wreaths, shrub) is one instanced mesh in two greens.
+ const fluff=[];const puff=(x,y,z,r)=>fluff.push([x,y,z,r]);
+ const bow=(x,y,z,k)=>{ // red bow facing +z: two loops, knot, two tails
+  for(const sg of [-1,1]){add(ball,M.red,x+sg*.55*k,y,z,.5*k,.3*k,.12*k,0,0,sg*.45);add(ball,M.red,x+sg*.62*k,y-.34*k,z-.01,.07*k,.42*k,.04*k,0,0,sg*.28);}
+  add(ball,M.red,x,y,z+.02,.2*k,.2*k,.16*k);};
+ const wreath=(x,y,z,R,k)=>{add(ring,M.green,x,y,z,R,R,R*1.3);for(let i=0;i<22;i++){const a=i/22*PI*2;puff(x+Math.sin(a)*R,y+Math.cos(a)*R,z+hrnd(-.01,.02),R*.3+hrnd(0,.02));}bow(x,y-R*.95,z+R*.3,k);};
+ // 1. Front-door wreath (fuller ring over the plain one) with red bow, plus garland up both sides, across the top and down to the landing.
+ wreath(entryX,3.49,4.38,.27,.26);
+ const garlandPts=[[-.78,2.2,4.5],[-.74,2.7,4.42],[-.72,3.5,4.38],[-.7,4.3,4.38],[-.42,4.62,4.38],[0,4.55,4.38],[.42,4.62,4.38],[.7,4.3,4.38],[.72,3.5,4.38],[.74,2.7,4.42],[.78,2.2,4.5]].map(([dx,y,z])=>new THREE.Vector3(entryX+dx,y,z));
+ const garland=new THREE.CatmullRomCurve3(garlandPts);
+ g.add(new THREE.Mesh(new THREE.TubeGeometry(garland,48,.045,5),M.green));
+ for(let i=0;i<70;i++){const p=garland.getPoint(i/69);puff(p.x+hrnd(-.04,.04),p.y+hrnd(-.04,.04),p.z+hrnd(-.02,.05),hrnd(.06,.095));}
+ // 2. Small wreath + bow on the wall right of the door (ribbon tail hangs below).
+ wreath(entryX+1.3,4.78,4.1,.15,.15);
+ // 3. Potted evergreen with red bow on the top step, right of the door (inside the railing).
+ const px=entryX+.74,pz=5.0,py=2.12;
+ add(cyl,M.pot,px,py+.17,pz,.14,.34,.14);add(cyl,M.pot,px,py+.35,pz,.17,.04,.17);
+ for(let i=0;i<46;i++){const a=hrnd(0,PI*2),h=hrnd(.0,.55);puff(px+Math.cos(a)*(.2-h*.18),py+.4+h,pz+Math.sin(a)*(.2-h*.18),hrnd(.07,.11));}
+ for(const dx of [-.04,.05])rod([px+dx,py+.4,pz],[px+dx*2.5,py+1.05,pz+.02],.012,M.birch);
+ bow(px,py+.27,pz+.19,.24);
+ // 4. Lawn (left of the walk): two bare-branch lit trees and two wire reindeer, standing on the real ground height.
+ const lawnAt=(x,z)=>lawnY(x,z)-.03;
+ const tree=(x,z,h)=>{const y0=lawnAt(x,z),t=new THREE.Group();t.position.set(x,y0,z);g.add(t);
+  add(cyl,M.trunk,0,.02,0,.13,.04,.13,0,0,0,t);rod([0,0,0],[0,h,0],.022,M.trunk,t);
+  for(let i=0;i<13;i++){const hh=h*(.3+i*.052),a=i*2.4,L=(.62-hh/h*.45)*h/1.4+.1,e=[Math.cos(a)*L,hh+L*.75,Math.sin(a)*L];
+   rod([0,hh,0],e,.011,M.trunk,t);add(ball,M.bulb,e[0],e[1],e[2],.022,.022,.022,0,0,0,t);
+   const m=[e[0]*.6,hh+L*.45,e[2]*.6],a2=a+.9;rod(m,[m[0]+Math.cos(a2)*L*.4,m[1]+L*.35,m[2]+Math.sin(a2)*L*.4],.008,M.trunk,t);}
+  add(ball,M.bulb,0,h+.03,0,.03,.03,.03,0,0,0,t);};
+ tree(-6.9,9.0,1.55);tree(-3.7,9.7,1.4);
+ const deer=(x,z,ry,graze)=>{const d=new THREE.Group();d.position.set(x,lawnAt(x,z),z);d.rotation.y=ry;d.scale.setScalar(1.05);g.add(d);
+  const w=M.wire,Y=.66;
+  for(let i=0;i<8;i++){const t=-.85+i*.243,R=.2*Math.sqrt(1-t*t)+.02;add(ring,w,t*.4,Y,0,R,R,R,0,PI/2,0,d).scale.set(R*.8,R,R);}
+  for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]])rod([-.36,Y+a*.17,b*.15],[.36,Y+a*.17,b*.15],.01,w,d);
+  for(const sx of [-.27,.27])for(const sz of [-.09,.09])rod([sx,Y-.12,sz],[sx*1.08,0,sz],.012,w,d);
+  rod([-.38,Y+.08,0],[-.52,Y-.08,0],.012,w,d); // tail
+  const hd=graze?[.7,.2,0]:[.56,1.12,0];
+  rod([.33,Y+.1,0],hd,.032,w,d);add(ball,w,hd[0]+.05,hd[1],0,.1,.05,.045,0,0,graze?-.6:.3,d);
+  for(const sz of [-1,1]){ // antlers: main beam + two tines
+   const base=[hd[0]-.01,hd[1]+.05,sz*.03],tip=graze?[hd[0]-.28,hd[1]+.38,sz*.17]:[hd[0]-.12,hd[1]+.42,sz*.15];
+   rod(base,tip,.01,w,d);for(const k of [.4,.75]){const p=base.map((v,i)=>v+(tip[i]-v)*k);rod(p,[p[0]+.07,p[1]+.1,p[2]+sz*.06],.008,w,d);}}
+  return d;};
+ deer(-4.7,9.5,PI*.92,false);deer(-6.1,8.4,-.12,true);
+ // Evergreen fluff in one draw call.
+ const fl=new THREE.InstancedMesh(ball,M.green,fluff.length),mm=new THREE.Matrix4(),c=new THREE.Color();
+ fluff.forEach(([x,y,z,r],i)=>{mm.makeScale(r,r*.8,r).setPosition(x,y,z);fl.setMatrixAt(i,mm);fl.setColorAt(i,c.set(i%3?'#27522f':'#33653a'));});
+ g.add(fl);
+ return {setLit(dark){M.bulb.emissiveIntensity=dark*3;M.wire.emissiveIntensity=dark*.8;}};
+})():null;
 const respawn=f=>{
  // windy: some leaves lift off the pile, others are already skittering somewhere across the front lawn
  if(state.windMph>6&&Math.random()<.55){if(Math.random()<.4){const a=Math.random()*PI*2,rr=2.2*Math.sqrt(Math.random());f.p.set(treeBase.x+Math.cos(a)*rr,0,treeBase.z+Math.sin(a)*rr*.8);}else f.p.set(hr(-12,10),0,hr(8,15));f.floor=lawnY(f.p.x,f.p.z);f.p.y=f.floor;f.g=hr(2,5);}
@@ -596,7 +660,7 @@ function updateHouseEnvironment(){
  const dark=state.phase==='night'||state.phase==='evening'?1:state.phase==='dusk'?.65:state.phase==='dawn'?.28:0;
  hm.glass.emissiveIntensity=dark*.34;for(const k of ['siding','sidingEdge','trim','shutter','door','stone','brick','asphalt'])hm[k].color.set(PALETTE.house[k]);
  hm.glass.color.set(dark?PALETTE.house.glassLit:PALETTE.house.glassDay);
- hm.light.emissiveIntensity=dark*2.3;
+ hm.light.emissiveIntensity=dark*2.3;holiday?.setLit(dark);
  houseLights.forEach(light=>light.intensity=dark*3);
  const wet=state.weather==='rain'||state.weather==='storm';hm.asphalt.roughness=wet?.26:1;roofMat.roughness=wet?.48:.97;
  const snowy=state.weather==='snow'||state.season==='winter';roofSnow.forEach(cap=>cap.visible=snowy);
