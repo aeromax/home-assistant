@@ -1,0 +1,14 @@
+# Drop-in card for the dashboard. Swaps the house photo by sensor.house_image.
+# Until the December night photo exists, december_night reuses the day photo.
+# Replace the default_* paths with whatever the dashboard uses today.
+type: picture-entity
+entity: sensor.house_image
+show_name: false
+show_state: false
+tap_action:
+  action: none
+state_image:
+  default_day: /local/house/house_day.jpg
+  default_night: /local/house/house_night.jpg
+  december_day: /local/house/house_december_day.jpg
+  december_night: /local/house/house_december_day.jpg  # swap to house_december_night.jpg when ready

@@ -1,0 +1,14 @@
+# Picks which house photo the dashboard shows.
+# Load with:  homeassistant: packages: !include_dir_named packages
+#
+# States:  default_day | default_night | december_day | december_night
+# The dashboard card maps each state to an image in /config/www/house/ (served as /local/house/).
+template:
+  - sensor:
+      - name: House image
+        unique_id: house_image_variant
+        icon: mdi:home-variant
+        state: >
+          {% set season = 'december' if now().month == 12 else 'default' %}
+          {% set tod = 'night' if is_state('sun.sun', 'below_horizon') else 'day' %}
+          {{ season }}_{{ tod }}
