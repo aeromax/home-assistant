@@ -1,0 +1,4 @@
+# One line per child: FirstName=<URL of that school's lunch-menu PDF>. Copy to lunch.sources (gitignored).
+# The first name must match the student's name in Infinite Campus. Update the URLs when the district posts a new month.
+Violet=https://example.org/elementary-menu.pdf
+Lilian=https://example.org/middle-menu.pdf

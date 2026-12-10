@@ -16,3 +16,7 @@ cozyla.json
 .vscode/
 .idea/
 node_modules/
+lunch.sources
+lunch-menu.json
+# local backups of HA dashboard views replaced by our pages (entity IDs, media IDs)
+.backups/

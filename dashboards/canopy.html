@@ -25,7 +25,9 @@
     background: linear-gradient(180deg, rgba(6,12,20,.5) 0%, rgba(6,12,20,0) 30%, rgba(6,12,20,0) 55%, rgba(6,12,20,.72) 76%, rgba(6,12,20,.88) 100%),
       rgba(6,12,20,.22); } /* the flat layer is a veil so text stays readable in any sky */
   /* UI is laid out at 1080px wide and zoomed to the viewport; the canvas renders at native size */
-  .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 28px 80px 0; text-shadow: 0 2px 18px rgba(0,0,0,.35); }
+  .ui { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 28px 80px 0; text-shadow: 0 2px 18px rgba(0,0,0,.35);
+    overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; } /* a busy week grows the columns and the page scrolls; the nav stays pinned */
+  .ui::-webkit-scrollbar { display: none; }
   .top { display: flex; align-items: center; justify-content: space-between; min-height: 46px; }
   #badges { display: flex; gap: 12px; }
   /* no backdrop-filter: it would re-blur the WebGL canvas every frame */
@@ -50,25 +52,24 @@
   #greeting { margin: 44px 0 0; max-width: 760px; font-size: 26px; line-height: 1.5; color: rgba(243,241,234,.86); }
   .spacer { flex: 1; }
   /* one column per day, weather over events; bleeds off the right edge so the next day peeks in */
-  #week { display: flex; gap: 40px; margin-right: -80px; padding-right: 80px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  #week { flex: none; margin-bottom: 120px; display: flex; gap: 40px; margin-right: -80px; padding-right: 80px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   #week::-webkit-scrollbar { display: none; }
   .cal { flex: 0 0 260px; scroll-snap-align: start; display: flex; flex-direction: column; }
-  .cal .evs { flex: 1; cursor: pointer; } /* tap → Calendar view */
+  .cal .evs { flex: 1; cursor: pointer; } /* tap → Calendar view; grows with the day, columns stretch to the busiest one so meals stay aligned */
   .cal .wx { display: flex; align-items: center; gap: 12px; }
-  .cal .hi { font-size: 28px; } .cal .lo { color: var(--faint); font-size: 20px; }
-  .cal .rain { margin-left: auto; font-size: 14px; color: #a6d4ff; }
-  .cal .line { height: 1px; background: rgba(255,255,255,.12); margin: 24px 0; }
-  .cal .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 22px; }
-  .cal .head b { font-size: 20px; font-weight: 600; } .cal.today .head b { color: var(--accent); }
-  .cal .head span { font-size: 15px; color: var(--faint); }
-  .ev { margin-bottom: 18px; } .ev.past { opacity: .4; }
-  .ev .t { font-size: 15px; color: var(--faint); } .ev .s { font-size: 20px; line-height: 1.3; margin-top: 3px; }
-  .empty, .more { font-size: 16px; color: var(--faint); }
+  .cal .hi { font-size: 22px; } .cal .lo { color: var(--faint); font-size: 16px; }
+  .cal .rain { margin-left: auto; font-size: 12px; color: #a6d4ff; }
+  .cal .line { height: 1px; background: rgba(255,255,255,.12); margin: 14px 0; }
+  .cal .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  .cal .head b { font-size: 17px; font-weight: 600; } .cal.today .head b { color: var(--accent); }
+  .cal .head span { font-size: 13px; color: var(--faint); }
+  .ev { margin-bottom: 10px; }
+  .ev .t { font-size: 12px; color: var(--faint); } .ev .s { font-size: 15px; line-height: 1.25; margin-top: 2px; }
+  .empty { font-size: 13px; color: var(--faint); }
   /* meals sit at the bottom of every column so they line up across days */
-  .meals { position: relative; display: flex; flex-direction: column; gap: 10px; padding-right: 48px; }
-  .meals .m span { display: block; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
-  /* two lines reserved per meal so a long name doesn't knock this column's meals out of line with its neighbours */
-  .meals .m b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 2.6em; font-size: 19px; font-weight: 500; line-height: 1.3; margin-top: 2px; white-space: pre-line; }
+  .meals { position: relative; display: flex; flex-direction: column; gap: 8px; padding-right: 48px; }
+  .meals .m span { display: block; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+  .meals .m b { display: block; font-size: 15px; font-weight: 500; line-height: 1.25; margin-top: 2px; white-space: pre-line; }
   .meals .m b.none { color: var(--faint); font-weight: 400; }
   .meals .edit { position: absolute; top: -10px; right: -6px; width: 48px; height: 48px; display: grid; place-items: center;
     border: 0; border-radius: 14px; background: none; color: var(--muted); }
@@ -84,7 +85,7 @@
   #mealDialog button { flex: 1; height: 58px; border: 0; border-radius: 14px; font-family: inherit; font-size: 18px; font-weight: 600; color: var(--ink); background: rgba(255,255,255,.08); }
   #mealDialog button[value=save] { background: var(--accent); color: #1a1408; }
   /* Bottom nav: the original Cozyla dashboard's sections (views copied into this dashboard) */
-  #nav { display: grid; grid-template-columns: repeat(6, 1fr); margin: 36px -80px 0; padding: 18px 40px 30px;
+  #nav { display: grid; grid-template-columns: repeat(6, 1fr); margin: 36px -80px 0; padding: 18px 40px 30px; position: sticky; bottom: 0; z-index: 1;
     background: rgba(6,12,20,.82); border-top: 1px solid rgba(255,255,255,.08); text-shadow: none; }
   #nav a { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; color: var(--faint); text-decoration: none; }
   #nav a[aria-current] { color: var(--accent); }
@@ -183,7 +184,6 @@ const WEATHER = 'weather.forecast_home';
 const WATCH = ['sun.sun', 'zone.home', WEATHER, 'input_text.greeting', 'sensor.sidebar',
   'input_boolean.hot_water_temp_low', 'sensor.hot_water_tank_temperature', 'input_boolean.recycling_week', 'sensor.meal_plan',
   'sensor.missing_assignments', 'sensor.infinite_campus_students', 'cover.garage_door_cover', 'input_boolean.system_log_error'];
-const EVENTS_PER_DAY = 3;
 const DAYS = 7; // ~3⅓ columns fit on screen; swipe for the rest
 
 const $ = (id) => document.getElementById(id);
@@ -438,18 +438,17 @@ function renderWeek() {
       <span class="rain">${rain ? `${rain}" rain` : ''}</span></div>` : '';
     const list = events
       .map((e) => ({ ...e, s: parseDate(e.start), e: parseDate(e.end), allDay: e.start.length === 10 }))
-      .filter((e) => e.s < next && e.e > day)
+      .filter((e) => e.s < next && e.e > day && e.e > now)
       .sort((a, b) => b.allDay - a.allDay || a.s - b.s);
     const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day.toLocaleDateString([], { weekday: 'long' });
-    const rows = list.slice(0, EVENTS_PER_DAY).map((e) => `<div class="ev ${e.e < now ? 'past' : ''}">
-        <div class="t">${e.allDay ? 'All day' : fmtTime(e.s)}</div><div class="s">${esc(e.summary)}</div></div>`).join('');
-    const more = list.length > EVENTS_PER_DAY ? `<div class="more">+${list.length - EVENTS_PER_DAY} more</div>` : '';
+    const rows = list.map((e) => `<div class="ev ">
+        <div class="t">${e.allDay ? 'All day' : `${fmtTime(e.s)} – ${fmtTime(e.e)}`}</div><div class="s">${esc(e.summary)}</div></div>`).join('');
     const date = isoDate(day), dm = mealsOn(date);
     const meal = (type, name) => { const v = titleOf(dm, type); return `<div class="m"><span>${name}</span><b class="${v ? '' : 'none'}">${v ? mealHtml(v) : '—'}</b></div>`; };
     return `<div class="cal ${i ? '' : 'today'}">
       <div class="head"><b>${label}</b><span>${day.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>
       ${wx}<div class="line"></div>
-      <div class="evs" role="link" aria-label="Open calendar">${rows || '<div class="empty">Nothing scheduled</div>'}${more}</div>
+      <div class="evs" role="link" aria-label="Open calendar">${rows || '<div class="empty">Nothing scheduled</div>'}</div>
       <div class="line"></div>
       <div class="meals">${meal('lunch', 'Lunch')}${meal('dinner', 'Dinner')}
         <button class="edit" data-date="${date}" aria-label="Edit meals for ${day.toLocaleDateString([], { weekday: 'long' })}">${PENCIL}</button></div>

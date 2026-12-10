@@ -172,10 +172,33 @@ function when(d, today) {
   return n === 0 ? ['Today', date] : n === 1 ? ['Tomorrow', date] : [d.toLocaleDateString([], { weekday: 'long' }), date];
 }
 
-// lunch-menu.html is JSON ({students:{Name:{date:text}}}) written by lunch.sh from the district's PDFs
+// Lunch comes from the Node-RED "School menus" flow, which rewrites /local/school-lunch.html (a calendar-grid HTML fragment,
+// one [data-date] cell per school day, a Violet/Lilian block per child) whenever it scrapes the district's PDFs.
+// Parse that into {Name:{date:text}}. Falls back to lunch-menu.html (JSON written by lunch.sh) if the fragment is missing.
 let lunch = {};
+function parseLunchGrid(html) {
+  const out = {};
+  new DOMParser().parseFromString(html, 'text/html').querySelectorAll('[data-date]').forEach((cell) => {
+    const date = cell.dataset.date, blocks = [...cell.querySelectorAll('div.border-l-\\[3px\\]')];
+    if (blocks.length) blocks.forEach((b) => {
+      const spans = b.querySelectorAll('span'), who = spans[0]?.textContent.trim(), text = spans[spans.length - 1]?.textContent.trim();
+      if (who && text && spans.length > 1) (out[who] ||= {})[date] = text;
+    });
+    else { // no-school day: one notice for every child already seen (or both known children)
+      const text = cell.querySelector('p')?.textContent.trim();
+      if (text) ['Violet', 'Lilian'].forEach((who) => (out[who] ||= {})[date] = text);
+    }
+  });
+  return out;
+}
 async function loadLunch() {
-  try { lunch = (await (await fetch(`./lunch-menu.html?t=${Date.now()}`)).json()).students || {}; render(); cacheSave(snapshot); } catch { /* keep what we have */ }
+  let next = null;
+  try {
+    const r = await fetch(`./school-lunch.html?t=${Date.now()}`);
+    if (r.ok) { const g = parseLunchGrid(await r.text()); if (Object.keys(g).length) next = g; }
+  } catch { /* try the fallback */ }
+  if (!next) try { next = (await (await fetch(`./lunch-menu.html?t=${Date.now()}`)).json()).students || null; } catch { /* keep what we have */ }
+  if (next) { lunch = next; render(); cacheSave(snapshot); }
 }
 loadLunch();
 setInterval(loadLunch, 3600e3);
