@@ -29,7 +29,8 @@
   #sum { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 26px; }
   .pill { padding: 10px 20px; border-radius: 999px; font-size: 20px; background: rgba(255,255,255,.1); color: var(--muted); }
   .pill.warn { background: rgba(240,205,152,.22); color: #f7e2c0; } .pill.bad { background: rgba(255,107,107,.3); color: #ffe0e0; }
-  #rooms { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-content: start; padding-bottom: 20px; }
+  #scroll { flex: 1; min-height: 0; overflow-y: auto; }
+  #rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-content: start; padding-bottom: 20px; }
   .room { padding: 20px 20px 14px; border-radius: 22px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); }
   h2 { margin: 0 0 12px 4px; font-size: 20px; font-weight: 600; color: var(--ink); }
   h2 { display: flex; align-items: center; gap: 10px; }
@@ -58,6 +59,24 @@
     display: grid; place-items: center; background: #ff6b6b; color: #1a0808; font-size: 14px; font-weight: 700; border: 2px solid rgba(6,12,20,.9); }
   #nav .dot[hidden] { display: none; }
   #nav svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  /* vacuum panel */
+  #vac { margin: 4px 0 22px; padding: 20px 22px 18px; border-radius: 22px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); }
+  #vac[hidden] { display: none; }
+  .vh { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .vh svg.vi { flex: none; width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .vh h2 { margin: 0; flex: 1; }
+  .vs { font-size: 20px; color: var(--muted); } .vs b { color: var(--ink); font-weight: 600; }
+  .vs.run b { color: var(--accent); } .vs.err b { color: #ff9b9b; }
+  #fp { width: 100%; height: auto; display: block; }
+  #fp .rm { fill: rgba(255,255,255,.09); stroke: rgba(255,255,255,.28); stroke-width: 3; cursor: pointer; transition: fill .2s; }
+  #fp .rm.sel { fill: rgba(240,205,152,.34); stroke: #f0cd98; stroke-width: 5; }
+  #fp .rm.cur { stroke: #8fd3ff; stroke-width: 5; }
+  #fp text { fill: var(--ink); font: 500 30px 'Instrument Sans', system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+  #fp text.sub { fill: var(--faint); font-size: 22px; }
+  #fp .rbt { fill: #f0cd98; stroke: #10213a; stroke-width: 5; } #fp .dock { fill: #7bd88f; stroke: #10213a; stroke-width: 4; }
+  .vb { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+  .vb button { flex: 1; min-width: 150px; min-height: 64px; padding: 0 18px; border-radius: 14px; font-size: 20px; font-weight: 500; color: var(--muted); background: rgba(255,255,255,.08); }
+  .vb button.go { color: #2a1d08; background: var(--accent); } .vb button:disabled { opacity: .35; }
 </style>
 </head>
 <body>
@@ -65,7 +84,8 @@
 <main class="ui" id="ui">
   <header><h1>House</h1></header>
   <div id="sum"></div>
-  <div id="rooms"></div>
+  <div id="scroll"><div id="rooms"></div>
+  <section id="vac" hidden></section></div>
   <div id="off"></div>
   <nav id="nav" aria-label="Sections">
     <a href="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>Home</a>
@@ -174,6 +194,7 @@ async function discover() {
   // no area set: a name that starts with one ("Living room lights") counts
   const roomOf = (area, name) => (area && areaName.get(area)) || [...areaName.values()].find((n) => startsWithWord(name, n)) || 'Other';
   for (const s of states) {
+    if (VAC_IDS.includes(s.entity_id)) { S[s.entity_id] = { s: s.state, a: s.attributes }; continue; }
     const dom = s.entity_id.split('.')[0], dc = s.attributes.device_class, r = reg.get(s.entity_id);
     const isBatt = dom === 'sensor' && dc === 'battery' && s.attributes.unit_of_measurement === '%' && r?.platform !== 'mobile_app'; // phones and tablets aren't sensors
     if (r && (r.disabled_by || r.hidden_by || (r.entity_category && !isBatt))) continue; // battery sensors are diagnostic entities
@@ -200,8 +221,68 @@ async function discover() {
     for (const [id, e] of Object.entries(m.a || {})) S[id] = { s: e.s, a: e.a };
     for (const [id, e] of Object.entries(m.c || {})) { const p = e['+'] || {}; S[id] = { s: p.s ?? S[id]?.s, a: { ...S[id]?.a, ...p.a } }; }
     render(); cacheSave();
-  }, { type: 'subscribe_entities', entity_ids: [...new Set([...found.flatMap((d) => [d.id, d.batt]).filter(Boolean), 'sun.sun', 'weather.forecast_home'])] });
+  }, { type: 'subscribe_entities', entity_ids: [...new Set([...found.flatMap((d) => [d.id, d.batt]).filter(Boolean), 'sun.sun', 'weather.forecast_home', ...VAC_IDS])] });
 }
+
+
+// ---------- Dreame vacuum panel: floorplan from the vacuum's own map rooms (bounding boxes, mm), tap rooms then Clean ----------
+const VAC = 'vacuum.dreame_vacuum', VMAP = 'camera.dreame_vacuum_map', VROOM = 'sensor.dreame_vacuum_current_room';
+const VAC_IDS = [VAC, VMAP, VROOM];
+// Display names by room id. Several rooms are all called "Bedroom" in the Dreame app; override here until they're renamed there.
+const VAC_LABELS = { 2: 'Bedroom', 6: 'Dining Room', 7: 'Hallway', 8: 'Living Room' };
+// Extra buttons: [label, 'script.xxx' | 'automation.xxx' (trigger)]. Empty until chosen.
+const VAC_EXTRA = [];
+// One-tap presets: segment ids to clean. 'all' = every visible room. After-meal needs the dining room's id (Kitchen is 3); hidden until it's set.
+const DINING_ID = 6;
+const VAC_PRESETS = [['Clean all rooms', 'all'], ['After meal cleanup', DINING_ID == null ? null : [3, DINING_ID]]].filter((p) => p[1]);
+const FLIP_Y = true; // set true if the plan comes out upside down
+const vsel = new Set();
+const vstate = { busy: false };
+const vlabel = (r, all) => VAC_LABELS[r.room_id] || (all.filter((o) => o.name === r.name).length > 1 ? `${r.name} ${r.room_id}` : r.name);
+const vcall = (domain, service, data, target = { entity_id: VAC }) => conn.sendMessagePromise({ type: 'call_service', domain, service, service_data: data || {}, target }).catch(() => {});
+function renderVac() {
+  const v = S[VAC], cam = S[VMAP], el = $('vac');
+  const rooms = Object.values(cam?.a?.rooms || {}).filter((r) => r.visibility !== 'Hidden' && r.x1 != null);
+  if (!v || !rooms.length || ['unavailable', 'unknown'].includes(v.s)) { el.hidden = !v; if (v) el.innerHTML = `<div class="vh"><h2>Vacuum</h2><span class="vs">Offline</span></div>`; return; }
+  el.hidden = false;
+  const a = v.a, st = v.s, running = ['cleaning', 'returning'].includes(st), cur = S[VROOM]?.s;
+  const X0 = Math.min(...rooms.map((r) => r.x0)), X1 = Math.max(...rooms.map((r) => r.x1)), Y0 = Math.min(...rooms.map((r) => r.y0)), Y1 = Math.max(...rooms.map((r) => r.y1));
+  const pad = 150, W = X1 - X0 + pad * 2, H = Y1 - Y0 + pad * 2, k = 1000 / W; // scale mm to 1000 wide
+  const px = (x) => (x - X0 + pad) * k, py = (y) => ((FLIP_Y ? Y1 + Y0 - y : y) - Y0 + pad) * k;
+  const rect = (r) => { const ya = py(r.y0), yb = py(r.y1); return { x: px(r.x0) + 3, y: Math.min(ya, yb) + 3, w: (r.x1 - r.x0) * k - 6, h: Math.abs(yb - ya) - 6 }; };
+  const sorted = [...rooms].sort((p, q) => (q.x1 - q.x0) * (q.y1 - q.y0) - (p.x1 - p.x0) * (p.y1 - p.y0));
+  const active = new Set([].concat(a.active_segments || []).map(Number));
+  const rects = sorted.map((r) => { const b = rect(r), on = vsel.has(r.room_id), isCur = running && (active.has(r.room_id) || r.name === cur && st === 'cleaning');
+    return `<rect class="rm${on ? ' sel' : ''}${isCur ? ' cur' : ''}" data-room="${r.room_id}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="18"/>`; }).join('');
+  const labels = sorted.map((r) => { const b = rect(r), n = vlabel(r, rooms), small = b.w < 150, tiny = b.w < 110;
+    return `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2 + (small ? 0 : 8)}" style="${tiny ? 'font-size:17px' : small ? 'font-size:22px' : ''}">${esc(n)}</text>`; }).join('');
+  const dot = (p, cls) => p && p.x != null ? `<circle class="${cls}" cx="${px(p.x)}" cy="${py(p.y)}" r="${cls === 'rbt' ? 14 : 10}"/>` : '';
+  const stText = { docked: 'Docked', cleaning: 'Cleaning', returning: 'Returning to dock', paused: 'Paused', idle: 'Idle', error: 'Error' }[st] || st;
+  const err = st === 'error' || (a.error && a.error !== 'no_error' && a.has_error);
+  const n = vsel.size;
+  el.innerHTML = `<div class="vh"><svg class="vi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3"/></svg><h2>Vacuum</h2>
+    <span class="vs ${running ? 'run' : ''} ${err ? 'err' : ''}"><b>${esc(stText)}</b>${a.battery != null ? ` · ${a.battery}%` : ''}${cur && !['docked'].includes(st) ? ` · ${esc(cur)}` : ''}${a.cleaned_area && st === 'cleaning' ? ` · ${Math.round(a.cleaned_area)} m²` : ''}</span></div>
+    <svg id="fp" viewBox="0 0 1000 ${H * k}">${rects}${labels}${dot(cam.a.charger_position, 'dock')}${dot(cam.a.vacuum_position, 'rbt')}</svg>
+    <div class="vb"><button class="go" data-v="clean" ${n && !vstate.busy ? '' : 'disabled'}>${n ? `Clean ${n} room${n > 1 ? 's' : ''}` : 'Tap rooms to clean'}</button>
+    ${running ? `<button data-v="pause">Pause</button>` : st === 'paused' ? `<button data-v="resume">Resume</button>` : ''}
+    <button data-v="dock" ${st === 'docked' ? 'disabled' : ''}>Dock</button>${n ? '<button data-v="clear">Clear</button>' : ''}
+    ${VAC_PRESETS.map(([l], i) => `<button data-v="preset" data-i="${i}" ${vstate.busy ? 'disabled' : ''}>${esc(l)}</button>`).join('')}
+    ${VAC_EXTRA.map(([l, id], i) => `<button data-v="extra" data-i="${i}">${esc(l)}</button>`).join('')}</div>`;
+}
+$('vac').addEventListener('click', async (e) => {
+  const rm = e.target.closest('[data-room]'), b = e.target.closest('button[data-v]');
+  if (rm) { const id = +rm.dataset.room; vsel.has(id) ? vsel.delete(id) : vsel.add(id); return renderVac(); }
+  if (!b) return;
+  const act = b.dataset.v;
+  if (act === 'clean' && vsel.size) { vstate.busy = true; renderVac(); await vcall('dreame_vacuum', 'vacuum_clean_segment', { segments: [...vsel] }); vsel.clear(); vstate.busy = false; }
+  else if (act === 'preset') { const ids = VAC_PRESETS[+b.dataset.i][1] === 'all' ? Object.values(S[VMAP]?.a?.rooms || {}).filter((r) => r.visibility !== 'Hidden').map((r) => r.room_id) : VAC_PRESETS[+b.dataset.i][1]; await vcall('dreame_vacuum', 'vacuum_clean_segment', { segments: ids }); vsel.clear(); }
+  else if (act === 'clear') vsel.clear();
+  else if (act === 'pause') await vcall('vacuum', 'pause');
+  else if (act === 'resume') await vcall('vacuum', 'start');
+  else if (act === 'dock') await vcall('vacuum', 'return_to_base');
+  else if (act === 'extra') { const id = VAC_EXTRA[+b.dataset.i][1], d = id.split('.')[0]; await vcall(d, d === 'script' ? 'turn_on' : 'trigger', {}, { entity_id: id }); }
+  renderVac();
+});
 
 // ---------- rendering ----------
 const ICON = {
@@ -271,6 +352,7 @@ function render() {
     const bv = d.kind !== 'battery' && d.batt ? level(d.batt) : null;
     return `<button class="dev ${cls}" ${act ? `data-act="${act}" data-id="${esc(d.id)}"` : ''}>${d.kind === 'battery' ? `<i class="bt ${battCls(level(d.id))}">${battSvg(level(d.id))}</i>` : `<svg viewBox="0 0 24 24">${ICON[d.kind]}</svg>`}<b>${esc(label(d))}</b><span class="rt"><span>${esc(text)}</span>${bv == null ? '' : `<i class="bt ${battCls(bv)}">${battSvg(bv)}${Math.round(bv)}%</i>`}</span></button>`;
   }).join('')}</section>`).join('');
+  renderVac();
   $('off').textContent = offline ? `${offline} device${offline > 1 ? 's' : ''} offline` : '';
 }
 const ORDER = ['door', 'window', 'cover', 'lock', 'light', 'safety', 'battery'];
