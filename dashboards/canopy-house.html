@@ -253,7 +253,7 @@ function renderVac() {
   const sorted = [...rooms].sort((p, q) => (q.x1 - q.x0) * (q.y1 - q.y0) - (p.x1 - p.x0) * (p.y1 - p.y0));
   const active = new Set([].concat(a.active_segments || []).map(Number));
   const rects = sorted.map((r) => { const b = rect(r), on = vsel.has(r.room_id), isCur = running && (active.has(r.room_id) || r.name === cur && st === 'cleaning');
-    return `<rect class="rm${on ? ' sel' : ''}${isCur ? ' cur' : ''}" data-room="${r.room_id}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="18"/>`; }).join('');
+    return `<rect class="rm${on ? ' sel' : ''}${isCur ? ' cur' : ''}" data-room="${Number(r.room_id)}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="18"/>`; }).join('');
   const labels = sorted.map((r) => { const b = rect(r), n = vlabel(r, rooms), small = b.w < 150, tiny = b.w < 110;
     return `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2 + (small ? 0 : 8)}" style="${tiny ? 'font-size:17px' : small ? 'font-size:22px' : ''}">${esc(n)}</text>`; }).join('');
   const dot = (p, cls) => p && p.x != null ? `<circle class="${cls}" cx="${px(p.x)}" cy="${py(p.y)}" r="${cls === 'rbt' ? 14 : 10}"/>` : '';
@@ -261,7 +261,7 @@ function renderVac() {
   const err = st === 'error' || (a.error && a.error !== 'no_error' && a.has_error);
   const n = vsel.size;
   el.innerHTML = `<div class="vh"><svg class="vi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3"/></svg><h2>Vacuum</h2>
-    <span class="vs ${running ? 'run' : ''} ${err ? 'err' : ''}"><b>${esc(stText)}</b>${a.battery != null ? ` · ${a.battery}%` : ''}${cur && !['docked'].includes(st) ? ` · ${esc(cur)}` : ''}${a.cleaned_area && st === 'cleaning' ? ` · ${Math.round(a.cleaned_area)} m²` : ''}</span></div>
+    <span class="vs ${running ? 'run' : ''} ${err ? 'err' : ''}"><b>${esc(stText)}</b>${a.battery != null ? ` · ${Math.round(Number(a.battery))}%` : ''}${cur && !['docked'].includes(st) ? ` · ${esc(cur)}` : ''}${a.cleaned_area && st === 'cleaning' ? ` · ${Math.round(a.cleaned_area)} m²` : ''}</span></div>
     <svg id="fp" viewBox="0 0 1000 ${H * k}">${rects}${labels}${dot(cam.a.charger_position, 'dock')}${dot(cam.a.vacuum_position, 'rbt')}</svg>
     <div class="vb"><button class="go" data-v="clean" ${n && !vstate.busy ? '' : 'disabled'}>${n ? `Clean ${n} room${n > 1 ? 's' : ''}` : 'Tap rooms to clean'}</button>
     ${running ? `<button data-v="pause">Pause</button>` : st === 'paused' ? `<button data-v="resume">Resume</button>` : ''}
